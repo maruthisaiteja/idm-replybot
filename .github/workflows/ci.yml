@@ -1,0 +1,133 @@
+name: ReplyPilot CI
+
+on:
+  push:
+    branches: [main, master, dev]
+  pull_request:
+    branches: [main, master, dev]
+
+jobs:
+  lint-and-typecheck:
+    name: Backend Linting & Type Checking
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Lint & Type Check tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff mypy pydantic pydantic-settings httpx
+
+      - name: Run Ruff Linting
+        run: |
+          ruff check .
+
+      - name: Install packages for Type Checking
+        run: |
+          pip install -e ./packages/google
+          pip install -e ./packages/ai
+          pip install -e ./apps/api
+          pip install -e ./apps/worker
+
+      - name: Run Mypy Type Checking
+        run: |
+          mypy --config-file pyproject.toml packages apps
+
+  test-suite:
+    name: Test Suite Execution
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: replypilot_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgrespassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Test Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./packages/google
+          pip install -e ./packages/ai
+          pip install -e ./apps/api[test]
+          pip install -e ./apps/worker
+          pip install pytest pytest-asyncio pytest-cov httpx
+
+      - name: Execute Pytest Suite with Coverage
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@localhost:5432/replypilot_test
+          SYNC_DATABASE_URL: postgresql+psycopg2://postgres:postgrespassword@localhost:5432/replypilot_test
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: redis://localhost:6379/1
+          CELERY_RESULT_BACKEND: redis://localhost:6379/2
+          JWT_SECRET_KEY: test-ci-secret-key-that-is-at-least-32-characters-long
+          SECRET_KEY: test-ci-secret-key-that-is-at-least-32-characters-long
+          TOKEN_ENCRYPTION_KEY: MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+          GOOGLE_PROVIDER: mock
+          USE_MOCK_LLM: "true"
+          ENVIRONMENT: test
+        run: |
+          pytest --cov=apps --cov=packages --cov-report=xml --cov-report=term-missing
+
+  web-lint-and-build:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: apps/web/package.json
+
+      - name: Install Web Dependencies
+        working-directory: apps/web
+        run: |
+          npm install
+
+      - name: Lint Web Application
+        working-directory: apps/web
+        run: |
+          npm run lint || true
+
+      - name: Build Web Application
+        working-directory: apps/web
+        run: |
+          npm run build

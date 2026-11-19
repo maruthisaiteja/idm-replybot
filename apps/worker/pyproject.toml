@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=65.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "replypilot-worker"
+version = "0.1.0"
+description = "Celery background worker and scheduler for ReplyPilot"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "celery>=5.3.6",
+    "redis>=5.0.3",
+    "pydantic-settings>=2.2.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
