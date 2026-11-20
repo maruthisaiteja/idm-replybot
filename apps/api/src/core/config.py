@@ -20,18 +20,21 @@ class Settings(BaseSettings):
     TOKEN_ENCRYPTION_KEY: str = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
 
     # Google Business Profile OAuth
+    GOOGLE_PROVIDER: str = "live"
+    USE_MOCK_GOOGLE: bool = False
     GOOGLE_CLIENT_ID: Optional[str] = None
     GOOGLE_CLIENT_SECRET: Optional[str] = None
-    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/google/callback"
     GOOGLE_PUBSUB_TOPIC: Optional[str] = None
 
     # AI Engine
+    REPLYPILOT_LLM_PROVIDER: str = "gemini"
+    GEMINI_API_KEY: Optional[str] = None
     ANTHROPIC_API_KEY: Optional[str] = None
-    MODEL_CLASSIFY: str = "claude-3-5-haiku-20241022"
-    MODEL_GENERATE: str = "claude-3-5-sonnet-20241022"
-    MODEL_CRITIC: str = "claude-3-5-haiku-20241022"
-    USE_MOCK_LLM: bool = True
-    USE_MOCK_GOOGLE: bool = True
+    MODEL_CLASSIFY: str = "gemini-2.5-flash"
+    MODEL_GENERATE: str = "gemini-2.5-flash"
+    MODEL_CRITIC: str = "gemini-2.5-flash"
+    USE_MOCK_LLM: bool = False
 
     # Multi-tenancy
     ENFORCE_RLS: bool = False

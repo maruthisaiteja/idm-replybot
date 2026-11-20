@@ -6,6 +6,11 @@ import logging
 import os
 import secrets
 import time
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Union
 import uuid
@@ -217,10 +222,10 @@ def get_google_client(provider: Optional[str] = None) -> IGoogleBusinessProfileC
     Supports GOOGLE_PROVIDER=live|mock seamlessly via environment or parameter.
     """
     global _mock_client_instance
-    chosen_provider = provider or os.getenv("GOOGLE_PROVIDER") or ("mock" if settings.USE_MOCK_GOOGLE else "live")
-    chosen_provider = chosen_provider.lower().strip()
+    chosen_provider = provider or getattr(settings, "GOOGLE_PROVIDER", None) or os.getenv("GOOGLE_PROVIDER") or ("mock" if settings.USE_MOCK_GOOGLE else "live")
+    chosen_provider = str(chosen_provider).lower().strip()
 
-    if chosen_provider == "live":
+    if chosen_provider == "live" or not settings.USE_MOCK_GOOGLE:
         return LiveGoogleBusinessProfileClient()
 
     # Default to mock

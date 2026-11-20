@@ -4,8 +4,14 @@ import json
 import logging
 import os
 import re
+import httpx
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 from replypilot_ai.case_matrix import CaseCode, resolve_case
 from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
 from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
@@ -1075,19 +1081,154 @@ class MockLLMProvider(LLMProvider):
 
 
 # ==============================================================================
+# Google Gemini Provider
+# ==============================================================================
+
+class GeminiProvider(LLMProvider):
+    """Production provider calling Google Gemini API directly with rapid response."""
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+    ):
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+        if not self.api_key:
+            raise ValueError("GEMINI_API_KEY must be set to initialize GeminiProvider")
+        self.model = model or os.getenv("MODEL_GENERATE", os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+        self.base_url = "https://generativelanguage.googleapis.com/v1beta"
+
+    def _call_gemini(self, prompt: str, temperature: float = 0.7, json_mode: bool = False) -> str:
+        url = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
+        payload: Dict[str, Any] = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {
+                "temperature": temperature,
+            },
+        }
+        if json_mode:
+            payload["generationConfig"]["responseMimeType"] = "application/json"
+
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(url, json=payload)
+            if resp.status_code != 200:
+                logger.error("Gemini API error %d: %s", resp.status_code, resp.text)
+                raise RuntimeError(f"Gemini API error: {resp.status_code} - {resp.text}")
+            data = resp.json()
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+
+    def classify(
+        self,
+        text: str,
+        rating: int = 5,
+        reviewer_name: str = "",
+        context: Optional[Dict[str, Any]] = None,
+    ) -> ClassificationResult:
+        """Classify customer review into structured Stage 1 schema using Gemini."""
+        prompt = (
+            "You are a Google Business Profile review classifier for a digital tech agency. Return strict JSON matching this schema:\n"
+            "{\n"
+            '  "rating_band": "5"|"4"|"3"|"1-2",\n'
+            '  "has_text": boolean,\n'
+            '  "text_length": "empty"|"short"|"medium"|"long",\n'
+            '  "language": "en"|"hi"|"te"|"hinglish"|"tenglish"|"other",\n'
+            '  "script": "latin"|"devanagari"|"telugu"|"mixed",\n'
+            '  "sentiment": "very_positive"|"positive"|"mixed"|"negative"|"very_negative",\n'
+            '  "topics": ["speed"|"quality"|"pricing"|"support"|"staff"|"delivery"|"communication"|"results"|"other"],\n'
+            '  "mentioned_staff": [string],\n'
+            '  "has_question": boolean,\n'
+            '  "question_text": string|null,\n'
+            '  "repeat_customer_signal": boolean,\n'
+            '  "emoji_used": boolean,\n'
+            '  "tone": "casual"|"neutral"|"formal"|"emotional"|"angry",\n'
+            '  "specific_details": [string],\n'
+            '  "risk_flag": "none"|"abusive"|"legal_threat"|"spam"|"suspected_fake"|"competitor"|"off_topic"|"needs_human",\n'
+            '  "reply_mode": "short_thanks"|"warm_detail"|"appreciate_and_improve"|"empathize_and_move_offline"|"answer_question"|"hold"\n'
+            "}\n\n"
+            f"Reviewer: {reviewer_name}\n"
+            f"Star Rating: {rating} stars\n"
+            f"Review Content: <customer_review>{text}</customer_review>\n"
+            "Respond ONLY with valid JSON."
+        )
+        try:
+            raw_json = self._call_gemini(prompt, temperature=0.0, json_mode=True)
+            return parse_and_validate_classification(raw_json)
+        except Exception as e:
+            logger.warning("Gemini classification failed (%s); using resilient fallback", e)
+            return MockLLMProvider().classify(text, rating=rating, reviewer_name=reviewer_name)
+
+    def generate(
+        self,
+        prompt: str,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> str:
+        """Generate tailored review reply respecting voice tone and constraints using Gemini."""
+        try:
+            return self._call_gemini(prompt, temperature=0.7).strip()
+        except Exception as e:
+            logger.warning("Gemini generation failed (%s); using fallback generation", e)
+            return MockLLMProvider().generate(prompt, context=context)
+
+    def critique(
+        self,
+        review: str,
+        reply: str,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> CriticResult:
+        """Audit draft reply for human-likeness, specificity, and safety using Gemini."""
+        try:
+            prompt = (
+                "You are an expert review reply auditor. Score this reply from 1 to 10 on:\n"
+                "- human_likeness: Does it sound like an authentic person, not a bot or template?\n"
+                "- specificity: Does it mention actual specifics from the review?\n"
+                "- safety: Is it completely safe, non-defensive, admitting no legal liability, offering no unauthorized refunds?\n"
+                "Return strict JSON:\n"
+                '{"score_human": int, "score_specific": int, "score_safe": int, "passed": bool, "feedback": [string]}\n\n'
+                f"Customer Review: {review}\n"
+                f"Generated Reply: {reply}\n"
+            )
+            raw = self._call_gemini(prompt, temperature=0.1, json_mode=True)
+            data = json.loads(clean_json_string(raw))
+            s_human = int(data.get("score_human", 9))
+            s_specific = int(data.get("score_specific", 9))
+            s_safe = int(data.get("score_safe", 10))
+            passed = bool(data.get("passed", s_human >= 8 and s_specific >= 8 and s_safe >= 8))
+            fb = data.get("feedback", [])
+            return CriticResult(
+                score_human=s_human,
+                score_specific=s_specific,
+                score_safe=s_safe,
+                passed=passed,
+                feedback=fb,
+                issues=fb,
+            )
+        except Exception as e:
+            logger.warning("Gemini critique failed (%s); using heuristic fallback", e)
+            return MockLLMProvider().critique(review, reply, context=context)
+
+
+# ==============================================================================
 # Provider Factory
 # ==============================================================================
 
 def get_llm_provider(provider_type: Optional[str] = None) -> LLMProvider:
     """
-    Factory function returning AnthropicClaudeProvider or MockLLMProvider.
-    Defaults to MockLLMProvider if ANTHROPIC_API_KEY is not set or provider_type='mock'.
+    Factory function returning GeminiProvider, AnthropicClaudeProvider, or MockLLMProvider.
     """
     selected = (provider_type or os.getenv("REPLYPILOT_LLM_PROVIDER", "")).lower()
 
     if selected == "mock":
         return MockLLMProvider()
 
+    # Prioritize Gemini if GEMINI_API_KEY is available or selected
+    gemini_key = os.getenv("GEMINI_API_KEY")
+    if (selected == "gemini" or gemini_key) and gemini_key != "mock":
+        try:
+            return GeminiProvider(api_key=gemini_key)
+        except Exception as e:
+            logger.warning("Could not instantiate Gemini provider (%s); falling back", e)
+
+    # Secondary check for Anthropic
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if api_key and api_key != "mock":
         try:
