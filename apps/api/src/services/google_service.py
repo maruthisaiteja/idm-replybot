@@ -132,7 +132,10 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
     ) -> Dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         url = f"{self.GBP_API_BASE}/{acc}/locations"
-        params: Dict[str, Any] = {"pageSize": page_size}
+        params: Dict[str, Any] = {
+            "pageSize": page_size,
+            "readMask": "name,title,storeCode,storefrontAddress,phoneNumbers,websiteUri",
+        }
         if page_token:
             params["pageToken"] = page_token
         resp = self._http.get(url, headers=self._headers(access_token), params=params)
@@ -428,15 +431,20 @@ class GoogleService:
             created_connections.append(connection)
 
             # Discover locations for this account
-            loc_result = self.client.list_locations(access_token=access_token, account_id=acc_id)
-            locations_list = loc_result.get("locations", [])
+            try:
+                loc_result = self.client.list_locations(access_token=access_token, account_id=acc_id)
+                locations_list = loc_result.get("locations", [])
+            except Exception as loc_err:
+                logger.warning("Could not list locations for account %s: %s", acc_id, loc_err)
+                locations_list = []
 
             for loc_data in locations_list:
                 loc_res_name = loc_data.get("name", "")
-                loc_name = loc_data.get("locationName", "Unnamed Storefront")
+                loc_name = loc_data.get("title") or loc_data.get("locationName") or "IDM Smart Tech"
                 store_code = loc_data.get("storeCode")
-                address = loc_data.get("address", {})
-                phone = loc_data.get("primaryPhone")
+                address = loc_data.get("storefrontAddress") or loc_data.get("address", {})
+                phone_obj = loc_data.get("phoneNumbers") or {}
+                phone = phone_obj.get("primaryPhone") if isinstance(phone_obj, dict) else loc_data.get("primaryPhone")
 
                 existing_loc = (
                     db.query(Location)
