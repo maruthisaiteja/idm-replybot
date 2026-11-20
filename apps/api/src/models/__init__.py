@@ -31,6 +31,8 @@ from src.models.banned_phrase import BannedPhrase
 from src.models.knowledge_base import KnowledgeBaseEntry
 from src.models.audit_log import AuditLog
 from src.models.job import Job
+from src.models.qr_campaign import QRCampaign
+from src.models.private_feedback import PrivateFeedback
 
 __all__ = [
     "Base",
@@ -61,4 +63,6 @@ __all__ = [
     "KnowledgeBaseEntry",
     "AuditLog",
     "Job",
+    "QRCampaign",
+    "PrivateFeedback",
 ]

@@ -50,6 +50,7 @@ from src.routers.tenants import router as tenants_router
 from src.routers.admin import router as admin_router
 from src.routers.reviews import router as reviews_router
 from src.routers.replies import router as replies_router
+from src.routers.qr import router as qr_router
 
 app.include_router(google_router)
 app.include_router(locations_router)
@@ -58,6 +59,7 @@ app.include_router(tenants_router)
 app.include_router(admin_router)
 app.include_router(reviews_router)
 app.include_router(replies_router)
+app.include_router(qr_router)
 
 # Also expose under /api/v1 prefix
 app.include_router(google_router, prefix="/api/v1")
@@ -67,6 +69,7 @@ app.include_router(tenants_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(reviews_router, prefix="/api/v1")
 app.include_router(replies_router, prefix="/api/v1")
+app.include_router(qr_router, prefix="/api/v1")
 
 @app.exception_handler(TenantAccessDeniedError)
 async def tenant_access_denied_handler(request: Request, exc: TenantAccessDeniedError):

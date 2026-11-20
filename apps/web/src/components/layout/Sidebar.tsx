@@ -16,6 +16,8 @@ import {
   UserCheck,
   Shield,
   Layers,
+  QrCode,
+  ShieldAlert,
 } from "lucide-react";
 
 export function Sidebar() {
@@ -63,6 +65,17 @@ export function Sidebar() {
       label: "Analytics & Export",
       href: "/analytics",
       icon: BarChart3,
+    },
+    {
+      label: "Smart QR & Standees",
+      href: "/standees",
+      icon: QrCode,
+      highlight: true,
+    },
+    {
+      label: "Private Feedback",
+      href: "/private-feedback",
+      icon: ShieldAlert,
     },
     {
       label: "Settings & Kill Switch",
