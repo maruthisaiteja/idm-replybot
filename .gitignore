@@ -22,14 +22,20 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# Virtual Environments
+# Virtual Environments & Secrets
 .env
+.env.*
+*.local
 .venv
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Catalyst Local Config
+.catalystrc
+.catalyst/
 
 # Testing & Coverage
 .pytest_cache/

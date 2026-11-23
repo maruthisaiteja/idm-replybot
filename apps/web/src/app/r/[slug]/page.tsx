@@ -59,7 +59,7 @@ export default function CustomerReviewPage() {
   useEffect(() => {
     async function loadCampaign() {
       try {
-        const res = await fetch(`http://localhost:8000/api/v1/qr/resolve/${slug}`);
+        const res = await fetch(`/api/v1/qr/resolve/${slug}`);
         if (!res.ok) {
           throw new Error("Could not load review campaign");
         }
@@ -113,7 +113,7 @@ export default function CustomerReviewPage() {
   const triggerAIGeneration = async (stars: number, tags: string[], notes: string) => {
     setGeneratingAI(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/qr/${slug}/ai-generate`, {
+      const res = await fetch(`/api/v1/qr/${slug}/ai-generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -142,7 +142,7 @@ export default function CustomerReviewPage() {
 
     setFeedbackSubmitting(true);
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/qr/${slug}/feedback`, {
+      const res = await fetch(`/api/v1/qr/${slug}/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -182,7 +182,7 @@ export default function CustomerReviewPage() {
 
     // Notify backend
     try {
-      fetch(`http://localhost:8000/api/v1/qr/${slug}/positive-click`, { method: "POST" });
+      fetch(`/api/v1/qr/${slug}/positive-click`, { method: "POST" });
     } catch (e) {}
 
     // Open Google Maps write review dialogue

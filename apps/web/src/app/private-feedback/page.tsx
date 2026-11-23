@@ -40,7 +40,7 @@ export default function PrivateFeedbackPage() {
 
   const fetchFeedbacks = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/v1/qr/feedbacks");
+      const res = await fetch("/api/v1/qr/feedbacks");
       if (res.ok) {
         const data = await res.json();
         setFeedbacks(data);
@@ -61,7 +61,7 @@ export default function PrivateFeedbackPage() {
 
   const handleUpdateStatus = async (id: string, newStatus: string) => {
     try {
-      const res = await fetch(`http://localhost:8000/api/v1/qr/feedbacks/${id}/status`, {
+      const res = await fetch(`/api/v1/qr/feedbacks/${id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

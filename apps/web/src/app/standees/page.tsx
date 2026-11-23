@@ -52,11 +52,15 @@ export default function StandeesPage() {
     "https://search.google.com/local/writereview?placeid=ChIJidm-smart-tech"
   );
   const [copiedLink, setCopiedLink] = useState(false);
+  const [origin, setOrigin] = useState<string>("https://idm-replybot-tqumzimg.onslate.in");
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setOrigin(window.location.origin);
+    }
     async function fetchCampaigns() {
       try {
-        const res = await fetch("http://localhost:8000/api/v1/qr/campaigns");
+        const res = await fetch("/api/v1/qr/campaigns");
         if (res.ok) {
           const data = await res.json();
           setCampaigns(data);
@@ -81,8 +85,8 @@ export default function StandeesPage() {
   const totalIntercepts = campaigns.reduce((acc, c) => acc + c.private_feedbacks_count, 0);
 
   const publicScanUrl = selectedCampaign
-    ? `http://localhost:3000/r/${selectedCampaign.slug}`
-    : `http://localhost:3000/r/idm-smart-tech`;
+    ? `${origin}/r/${selectedCampaign.slug}`
+    : `${origin}/r/idm-smart-tech`;
 
   // QR Code Image generator using standard Google Chart / QR Server API for pixel-perfect printable rendering
   const qrImageSrc = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(

@@ -1,0 +1,8 @@
+{
+  "slate": [
+    {
+      "name": "idm-replybot",
+      "source": "apps/web"
+    }
+  ]
+}
