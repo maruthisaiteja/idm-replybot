@@ -1,9 +1,11 @@
-from typing import TYPE_CHECKING, List, Optional
 import uuid
+from typing import TYPE_CHECKING, Optional
+
 from sqlalchemy import Boolean, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
-from src.models.base import TenantScopedModelMixin, GUID
+from src.models.base import GUID, TenantScopedModelMixin
 from src.models.types import VectorType
 
 if TYPE_CHECKING:
@@ -16,7 +18,7 @@ class KnowledgeBaseEntry(Base, TenantScopedModelMixin):
     """
     __tablename__ = "knowledge_base_entries"
 
-    location_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("locations.id", ondelete="CASCADE"),
         nullable=True,
@@ -28,7 +30,7 @@ class KnowledgeBaseEntry(Base, TenantScopedModelMixin):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Embedding vector for semantic RAG fact retrieval
-    embedding: Mapped[Optional[List[float]]] = mapped_column(VectorType(1536), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(VectorType(1536), nullable=True)
 
     # Relationships
     location: Mapped[Optional["Location"]] = relationship("Location", back_populates="knowledge_entries")

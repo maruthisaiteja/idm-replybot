@@ -13,7 +13,6 @@ if app_dir not in sys.path:
 
 from src.core.config import settings
 from src.core.database import Base
-import src.models  # Ensures all ORM models are registered with Base.metadata
 
 config = context.config
 
@@ -42,7 +41,7 @@ def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
     configuration = config.get_section(config.config_ini_section) or {}
     configuration["sqlalchemy.url"] = get_url()
-    
+
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",

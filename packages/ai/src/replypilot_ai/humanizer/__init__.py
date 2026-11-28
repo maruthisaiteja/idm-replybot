@@ -6,20 +6,20 @@ from replypilot_ai.humanizer.banned_phrases import (
     count_emojis,
     validate_banned_phrases,
 )
-from replypilot_ai.humanizer.structure_randomizer import (
-    OPENER_STYLES,
-    sample_structure_plan,
-)
-from replypilot_ai.humanizer.similarity_gate import (
-    SimilarityGate,
-    compute_text_cosine_similarity,
-)
 from replypilot_ai.humanizer.critic import (
     evaluate_critic_heuristics,
 )
 from replypilot_ai.humanizer.pipeline import (
     GenerationPipelineResult,
     run_human_likeness_pipeline,
+)
+from replypilot_ai.humanizer.similarity_gate import (
+    SimilarityGate,
+    compute_text_cosine_similarity,
+)
+from replypilot_ai.humanizer.structure_randomizer import (
+    OPENER_STYLES,
+    sample_structure_plan,
 )
 
 __all__ = [

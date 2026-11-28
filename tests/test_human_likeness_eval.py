@@ -11,9 +11,9 @@ Asserts with statistical rigor:
 
 import itertools
 import statistics
-from typing import Any, Dict, List
-import pytest
+from typing import Any
 
+import pytest
 from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
 from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
 from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
@@ -21,7 +21,6 @@ from replypilot_ai.humanizer.similarity_gate import compute_text_cosine_similari
 from replypilot_ai.humanizer.structure_randomizer import normalize_opener_prefix
 from replypilot_ai.provider import MockLLMProvider
 from replypilot_ai.similarity import calculate_jaccard_similarity
-
 
 SAMPLE_NAMES = [
     "Alice", "Bob", "Charlie", "Diana", "Evan", "Fiona", "George", "Hannah", "Ian", "Julia",
@@ -52,7 +51,7 @@ STAFF_NAMES = [
 ]
 
 
-def generate_benchmark_reviews() -> List[Dict[str, Any]]:
+def generate_benchmark_reviews() -> list[dict[str, Any]]:
     """Generate 100 diverse review scenarios covering ratings 1-5 and varied topics."""
     reviews = []
     for i in range(100):
@@ -92,9 +91,9 @@ def benchmark_results():
     reviews = generate_benchmark_reviews()
     provider = MockLLMProvider()
 
-    generated_replies: List[str] = []
-    openers: List[str] = []
-    pipeline_records: List[Dict[str, Any]] = []
+    generated_replies: list[str] = []
+    openers: list[str] = []
+    pipeline_records: list[dict[str, Any]] = []
 
     for rev in reviews:
         cls = provider.classify(rev["text"], rev["rating"], rev["name"])
@@ -215,7 +214,7 @@ def test_stage3_critic_average_score_above_8(benchmark_results):
     replies = benchmark_results["replies"]
     critic_scores = []
 
-    for rev, rep in zip(reviews, replies):
+    for rev, rep in zip(reviews, replies, strict=False):
         crit = evaluate_critic_heuristics(rev["text"], rep)
         assert crit.passed is True, f"Critic failed for review '{rev['text']}': {crit.critique}"
         critic_scores.append(crit.overall_score)

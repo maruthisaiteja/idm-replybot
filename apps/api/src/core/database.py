@@ -1,4 +1,5 @@
-from typing import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator
+
 from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -8,6 +9,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from src.core.config import settings
 from src.core.tenant import configure_tenant_session_listener
+
 
 class Base(DeclarativeBase):
     """Base class for all SQLAlchemy 2.0 ORM models."""

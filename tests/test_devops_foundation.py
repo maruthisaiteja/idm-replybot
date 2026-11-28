@@ -1,5 +1,4 @@
 """Tests for Phase 1 DevOps foundation and infrastructure files."""
-import os
 from pathlib import Path
 
 

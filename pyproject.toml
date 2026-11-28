@@ -45,6 +45,7 @@ line-length = 100
 target-version = "py311"
 exclude = [
     ".git",
+    ".gemini",
     ".mypy_cache",
     ".ruff_cache",
     ".venv",
@@ -52,6 +53,7 @@ exclude = [
     "node_modules",
     "dist",
     "build",
+    "infra",
     "alembic/versions",
 ]
 
@@ -70,8 +72,16 @@ ignore = [
     "B008",  # do not perform function calls in argument defaults (FastAPI Depends)
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"apps/api/alembic/env.py" = ["E402"]
+"apps/api/src/main.py" = ["E402"]
+"apps/api/tests/conftest.py" = ["E402"]
+"scripts/*.py" = ["E402"]
+
 [tool.mypy]
 python_version = "3.11"
+explicit_package_bases = true
+mypy_path = "packages/ai/src,packages/google/src,apps/api"
 warn_return_any = true
 warn_unused_configs = true
 check_untyped_defs = true
@@ -81,4 +91,10 @@ exclude = [
     "node_modules/",
     ".venv/",
     "venv/",
+    ".gemini/",
+    "infra/",
+    "packages/ai/replypilot/",
+    "packages/ai/replypilot_ai/",
+    "packages/google/replypilot/",
+    "packages/google/replypilot_google/",
 ]

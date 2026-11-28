@@ -1,17 +1,15 @@
-from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, List, Optional, Union
 import uuid
-
-from sqlalchemy.orm import Session
+from datetime import UTC, datetime
+from typing import Any
 
 from replypilot_google.client_interface import (
-    IGoogleBusinessProfileClient,
     GoogleAPIError,
     GoogleAuthError,
-    GoogleNotFoundError,
     GoogleRateLimitError,
+    IGoogleBusinessProfileClient,
 )
+from sqlalchemy.orm import Session
 from src.models.google_connection import GoogleConnection
 from src.models.location import Location
 from src.models.reply import Reply
@@ -38,10 +36,10 @@ class PublishingService:
 
     def __init__(
         self,
-        client: Optional[IGoogleBusinessProfileClient] = None,
-        google_service: Optional[GoogleService] = None,
-        kill_switch: Optional[KillSwitchService] = None,
-        notification_dispatcher: Optional[NotificationDispatcher] = None,
+        client: IGoogleBusinessProfileClient | None = None,
+        google_service: GoogleService | None = None,
+        kill_switch: KillSwitchService | None = None,
+        notification_dispatcher: NotificationDispatcher | None = None,
     ) -> None:
         self.client = client or get_google_client()
         self.google_service = google_service or GoogleService(self.client)
@@ -56,10 +54,10 @@ class PublishingService:
 
     def publish_reply(
         self,
-        reply_id: Union[str, uuid.UUID],
+        reply_id: str | uuid.UUID,
         db: Session,
         force: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Publish a single reply to Google Business Profile.
         Guarantees:
@@ -187,7 +185,7 @@ class PublishingService:
             raise
 
         # 5. Success status transitions
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         reply.status = ReplyStatus.PUBLISHED
         reply.published_at = now
         reply.google_reply_id = rev_id  # GBP uses review_id as reply key
@@ -217,9 +215,9 @@ class PublishingService:
 
     def delete_reply(
         self,
-        reply_id: Union[str, uuid.UUID],
+        reply_id: str | uuid.UUID,
         db: Session,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Delete a published reply on Google Business Profile and update status.
         """
@@ -278,8 +276,8 @@ class PublishingService:
     def publish_scheduled_replies(
         self,
         db: Session,
-        cutoff_time: Optional[datetime] = None,
-    ) -> Dict[str, Any]:
+        cutoff_time: datetime | None = None,
+    ) -> dict[str, Any]:
         """
         Periodic worker scan:
         Finds all replies with status="scheduled" and scheduled_at <= cutoff_time (default now).
@@ -295,9 +293,9 @@ class PublishingService:
                 "skipped_count": 0,
             }
 
-        cutoff = cutoff_time or datetime.now(timezone.utc)
+        cutoff = cutoff_time or datetime.now(UTC)
         if cutoff.tzinfo is None:
-            cutoff = cutoff.replace(tzinfo=timezone.utc)
+            cutoff = cutoff.replace(tzinfo=UTC)
 
         due_replies = (
             db.query(Reply)

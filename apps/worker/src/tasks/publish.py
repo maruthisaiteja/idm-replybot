@@ -1,19 +1,24 @@
 import logging
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any
+
 from celery import shared_task
 
-try:
+if TYPE_CHECKING:
     from src.core.database import SyncSessionLocal
     from src.services.publishing_service import get_publishing_service
-except ImportError:
-    from apps.api.src.core.database import SyncSessionLocal
-    from apps.api.src.services.publishing_service import get_publishing_service
+else:
+    try:
+        from src.core.database import SyncSessionLocal
+        from src.services.publishing_service import get_publishing_service
+    except ImportError:
+        from apps.api.src.core.database import SyncSessionLocal
+        from apps.api.src.services.publishing_service import get_publishing_service
 
 logger = logging.getLogger(__name__)
 
 
 @shared_task(name="src.tasks.publish.publish_scheduled_replies")
-def publish_scheduled_replies() -> Dict[str, Any]:
+def publish_scheduled_replies() -> dict[str, Any]:
     """Scan database for replies due for publishing within local active hours."""
     logger.info("Scanning for replies ready to be published...")
     db = SyncSessionLocal()
@@ -25,7 +30,7 @@ def publish_scheduled_replies() -> Dict[str, Any]:
 
 
 @shared_task(name="src.tasks.publish.dispatch_reply")
-def dispatch_reply(tenant_id: str, reply_id: str) -> Dict[str, Any]:
+def dispatch_reply(tenant_id: str, reply_id: str) -> dict[str, Any]:
     """Publish a single approved/scheduled reply to Google Business Profile."""
     logger.info("Publishing reply %s for tenant %s", reply_id, tenant_id)
     db = SyncSessionLocal()

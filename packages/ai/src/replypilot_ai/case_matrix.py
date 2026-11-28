@@ -1,12 +1,12 @@
 """Case Matrix Strategies (C1 through C14) for ReplyPilot review responses."""
 
 from dataclasses import dataclass
-from enum import Enum
-from typing import Dict, List, Optional
+from enum import StrEnum
+
 from replypilot_ai.schemas import ClassificationResult, ReplyMode
 
 
-class CaseCode(str, Enum):
+class CaseCode(StrEnum):
     C1 = "C1"    # 5★ detailed text
     C2 = "C2"    # 5★ / 4★ no text
     C3 = "C3"    # 5★ short text (1-6 words)
@@ -30,10 +30,10 @@ class CaseDefinition:
     description: str
     target_reply_mode: ReplyMode
     should_hold: bool
-    prompt_rules: List[str]
+    prompt_rules: list[str]
 
 
-CASE_MATRIX: Dict[CaseCode, CaseDefinition] = {
+CASE_MATRIX: dict[CaseCode, CaseDefinition] = {
     CaseCode.C1: CaseDefinition(
         case_code=CaseCode.C1,
         name="5-Star Detailed Praise",

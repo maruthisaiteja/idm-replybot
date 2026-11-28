@@ -8,30 +8,34 @@ Asserts:
 """
 
 from collections import Counter
-from typing import Any, Dict, List
+from typing import Any, cast
+
 import pytest
+from replypilot_ai.provider import MockLLMProvider
 
 from evals.run_evals import load_golden_set, run_evaluations
-from replypilot_ai.provider import MockLLMProvider
 
 
 @pytest.fixture(scope="module")
-def golden_set_data() -> List[Dict[str, Any]]:
+def golden_set_data() -> list[dict[str, Any]]:
     """Load benchmark dataset from golden_set.json."""
-    data = load_golden_set()
+    data = cast(list[dict[str, Any]], load_golden_set())
     assert len(data) == 70, f"Expected exactly 70 golden set items, found {len(data)}"
     return data
 
 
 @pytest.fixture(scope="module")
-def eval_results(golden_set_data) -> Dict[str, Any]:
+def eval_results(golden_set_data) -> dict[str, Any]:
     """Execute evaluation harness with deterministic MockLLMProvider."""
     provider = MockLLMProvider()
-    return run_evaluations(
-        provider=provider,
-        dataset=golden_set_data,
-        reply_mode_threshold=0.95,
-        risk_flag_threshold=1.00,
+    return cast(
+        dict[str, Any],
+        run_evaluations(
+            provider=provider,
+            dataset=golden_set_data,
+            reply_mode_threshold=0.95,
+            risk_flag_threshold=1.00,
+        ),
     )
 
 

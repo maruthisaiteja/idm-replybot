@@ -1,11 +1,14 @@
+import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
-import uuid
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Enum as SQLEnum
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from src.core.database import Base
+
 from src.core.auth import UserRole
-from src.models.base import BaseModelMixin, GUID
+from src.core.database import Base
+from src.models.base import GUID, BaseModelMixin
 
 if TYPE_CHECKING:
     from src.models.agency import Agency
@@ -17,7 +20,7 @@ class User(Base, BaseModelMixin):
     """
     __tablename__ = "users"
 
-    agency_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    agency_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("agencies.id", ondelete="CASCADE"),
         nullable=True,
@@ -32,14 +35,14 @@ class User(Base, BaseModelMixin):
         nullable=False,
     )
     # Scoped tenant ID for client_viewer role
-    client_tenant_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    client_tenant_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("tenants.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     agency: Mapped[Optional["Agency"]] = relationship("Agency", back_populates="users")

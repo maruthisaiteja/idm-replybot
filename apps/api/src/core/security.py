@@ -1,9 +1,10 @@
 import base64
 import os
-from typing import Optional
+
 import bcrypt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from src.core.config import settings
+
 
 def hash_password(password: str) -> str:
     """Hash plain text password using bcrypt with salt."""

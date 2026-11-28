@@ -1,11 +1,13 @@
 import uuid
+
 import pytest
+from fastapi import HTTPException
 from src.core.auth import (
     UserRole,
     create_access_token,
     decode_access_token,
 )
-from fastapi import HTTPException
+
 
 def test_jwt_create_and_decode():
     user_id = uuid.uuid4()

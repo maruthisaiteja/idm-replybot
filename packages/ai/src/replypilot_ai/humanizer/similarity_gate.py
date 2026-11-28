@@ -1,8 +1,7 @@
 """Similarity and novelty gate enforcing cosine, 3-gram Jaccard, and prefix diversity."""
 
-import math
-import re
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
+
 from replypilot_ai.schemas import SimilarityCheckResult
 from replypilot_ai.similarity import (
     COSINE_SIMILARITY_THRESHOLD,
@@ -15,7 +14,7 @@ from replypilot_ai.similarity import (
 )
 
 
-def compute_bow_vector(text: str, vocab: Dict[str, int]) -> List[float]:
+def compute_bow_vector(text: str, vocab: dict[str, int]) -> list[float]:
     """Compute term-frequency bag-of-words vector over vocabulary."""
     tokens = tokenize_words(text)
     vec = [0.0] * len(vocab)
@@ -64,8 +63,8 @@ class SimilarityGate:
         self,
         candidate_reply: str,
         past_replies: Sequence[str],
-        candidate_embedding: Optional[Sequence[float]] = None,
-        past_embeddings: Optional[Sequence[Sequence[float]]] = None,
+        candidate_embedding: Sequence[float] | None = None,
+        past_embeddings: Sequence[Sequence[float]] | None = None,
     ) -> SimilarityCheckResult:
         """
         Evaluate candidate reply against up to 50 past replies.
@@ -77,8 +76,8 @@ class SimilarityGate:
         max_jaccard = 0.0
         max_cosine = 0.0
         prefix_conflict = False
-        rejection_reasons: List[str] = []
-        conflicting_index: Optional[int] = None
+        rejection_reasons: list[str] = []
+        conflicting_index: int | None = None
 
         for idx, past in enumerate(recent):
             # 1. 4-word prefix check

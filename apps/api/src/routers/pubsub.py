@@ -2,14 +2,10 @@ import base64
 import json
 import logging
 import os
-from typing import Any, Dict, Optional
-import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-
-from src.core.config import settings
 from src.core.database import get_sync_db
 from src.models.google_connection import GoogleConnection
 from src.models.location import Location
@@ -23,21 +19,21 @@ router = APIRouter(prefix="", tags=["Pub/Sub Webhooks"])
 
 
 class PubSubMessage(BaseModel):
-    data: Optional[str] = None
-    attributes: Optional[Dict[str, str]] = None
-    messageId: Optional[str] = None
-    publishTime: Optional[str] = None
+    data: str | None = None
+    attributes: dict[str, str] | None = None
+    messageId: str | None = None
+    publishTime: str | None = None
 
 
 class PubSubPushEnvelope(BaseModel):
     message: PubSubMessage
-    subscription: Optional[str] = None
+    subscription: str | None = None
 
 
 def _verify_pubsub_token(
-    token: Optional[str] = Query(None),
-    x_goog_pubsub_token: Optional[str] = Header(None, alias="X-Goog-Pubsub-Token"),
-    authorization: Optional[str] = Header(None),
+    token: str | None = Query(None),
+    x_goog_pubsub_token: str | None = Header(None, alias="X-Goog-Pubsub-Token"),
+    authorization: str | None = Header(None),
 ):
     """
     Verify incoming Pub/Sub push request token if configured in settings or environment.
@@ -62,7 +58,7 @@ def _verify_pubsub_token(
         )
 
 
-def _parse_resource_name(resource: str) -> Dict[str, str]:
+def _parse_resource_name(resource: str) -> dict[str, str]:
     """
     Parse resource string e.g.:
     'accounts/1001/locations/loc-downtown/reviews/c1-positive-praise'
@@ -109,7 +105,7 @@ async def receive_google_pubsub(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid base64/JSON payload in Pub/Sub message: {str(exc)}",
-        )
+        ) from exc
 
     logger.info("Decoded Pub/Sub notification payload: %s", data_json)
 
@@ -194,7 +190,7 @@ async def receive_google_pubsub(
         review_data=review_payload,
         event_type=event_type,
     )
-    
+
     # Run Phase 4 Pipeline synchronously if requested
     if orchestrate and action in ["created", "updated"] and review.status not in [ReviewStatus.ALREADY_REPLIED, ReviewStatus.HELD]:
         from src.services.pipeline_orchestrator import get_pipeline_orchestrator

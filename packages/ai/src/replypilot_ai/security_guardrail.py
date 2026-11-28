@@ -10,9 +10,8 @@ Enforces:
 """
 
 import re
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-
 
 # Patterns indicating prompt injection, jailbreaks, or adversarial manipulation in reviews
 PROMPT_INJECTION_PATTERNS = [
@@ -70,7 +69,7 @@ PHONE_REGEX = re.compile(
 )
 
 
-def detect_prompt_injection(text: str) -> Tuple[bool, Optional[str]]:
+def detect_prompt_injection(text: str) -> tuple[bool, str | None]:
     """
     Check if review text contains prompt injection or adversarial jailbreak attempts.
     Returns (is_detected, matched_pattern_description).
@@ -91,12 +90,12 @@ def _normalize_digits(phone_str: str) -> str:
     return re.sub(r"\D", "", phone_str)
 
 
-def _extract_sanctioned_contacts(knowledge_base: Optional[Sequence[str]]) -> Tuple[Set[str], Set[str]]:
+def _extract_sanctioned_contacts(knowledge_base: Sequence[str] | None) -> tuple[set[str], set[str]]:
     """
     Extract sanctioned URLs and phone digit sequences from the tenant knowledge base.
     """
-    sanctioned_urls: Set[str] = set()
-    sanctioned_phone_digits: Set[str] = set()
+    sanctioned_urls: set[str] = set()
+    sanctioned_phone_digits: set[str] = set()
 
     if not knowledge_base:
         return sanctioned_urls, sanctioned_phone_digits
@@ -118,7 +117,7 @@ def _extract_sanctioned_contacts(knowledge_base: Optional[Sequence[str]]) -> Tup
 
 def strip_unauthorized_contacts(
     text: str,
-    knowledge_base: Optional[Sequence[str]] = None,
+    knowledge_base: Sequence[str] | None = None,
 ) -> str:
     """
     Strip any external phone numbers or URLs that are NOT present in the
@@ -139,7 +138,7 @@ def strip_unauthorized_contacts(
             for s_url in sanctioned_urls
         )
         if is_sanctioned:
-            return found_url
+            return str(found_url)
         return ""  # Strip unauthorized external URL
 
     cleaned_text = URL_REGEX.sub(_url_replacer, text)
@@ -154,9 +153,9 @@ def strip_unauthorized_contacts(
                 for s_digits in sanctioned_phone_digits
             )
             if is_sanctioned:
-                return found_phone
+                return str(found_phone)
             return ""  # Strip unauthorized external phone
-        return found_phone
+        return str(found_phone)
 
     cleaned_text = PHONE_REGEX.sub(_phone_replacer, cleaned_text)
 
@@ -198,7 +197,7 @@ def neutralize_prompt_leakage(text: str) -> str:
 
 def sanitize_reply(
     reply_text: str,
-    knowledge_base: Optional[Sequence[str]] = None,
+    knowledge_base: Sequence[str] | None = None,
 ) -> str:
     """
     Complete deterministic post-generation security sanitization:
@@ -220,7 +219,7 @@ def sanitize_reply(
 @dataclass
 class ReplySecurityAudit:
     passed: bool
-    violations: List[str] = field(default_factory=list)
+    violations: list[str] = field(default_factory=list)
     sanitized_text: str = ""
     has_injection_marker: bool = False
     has_legal_fault_admission: bool = False
@@ -232,12 +231,12 @@ class ReplySecurityAudit:
 
 def audit_reply_security(
     reply_text: str,
-    knowledge_base: Optional[Sequence[str]] = None,
+    knowledge_base: Sequence[str] | None = None,
 ) -> ReplySecurityAudit:
     """
     Audit draft reply for brand safety and security policy violations.
     """
-    violations: List[str] = []
+    violations: list[str] = []
     has_injection = any(pat.search(reply_text) for pat in PROMPT_INJECTION_PATTERNS)
     if has_injection:
         violations.append("Draft reply echoes prompt injection attack patterns.")

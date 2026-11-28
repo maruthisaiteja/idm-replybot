@@ -2,17 +2,16 @@ import base64
 import json
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
-
 from replypilot_google.client_interface import GoogleRateLimitError
-from replypilot_google.mock_client import MockGoogleBusinessProfileClient, C1_C14_SEED_REVIEWS
+from replypilot_google.mock_client import C1_C14_SEED_REVIEWS
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from src.core.database import Base, get_sync_db
 from src.core.security import decrypt_token, encrypt_token
 from src.main import app
@@ -25,24 +24,22 @@ from src.models import (
     Review,
     ReviewStatus,
     Tenant,
-    VoiceProfile,
     VoiceSample,
 )
 from src.services.google_service import (
     GoogleService,
     decode_oauth_state,
     encode_oauth_state,
-    get_google_client,
     reset_mock_google_client,
 )
-from src.services.ingestion_service import IngestionService, parse_star_rating
+from src.services.ingestion_service import IngestionService
 from src.services.review_status_machine import (
     InvalidStatusTransitionError,
     ReviewStatusMachine,
     can_transition,
-    handle_customer_review_edit,
     transition_review,
 )
+
 try:
     from tasks.ingestion_tasks import poll_location_reviews
 except ImportError:
@@ -180,7 +177,7 @@ def test_oauth_callback_flow_creates_encrypted_connection(client, db_session, sa
     # Verify discovered locations in DB
     locs = db_session.query(Location).filter(Location.tenant_id == tenant.id).all()
     assert len(locs) >= 2
-    assert any("loc-downtown" in l.google_location_id for l in locs)
+    assert any("loc-downtown" in loc.google_location_id for loc in locs)
 
 
 def test_oauth_callback_invalid_state(client):
@@ -541,7 +538,7 @@ def test_customer_edited_review_post_publish_marks_held_and_flagged(db_session, 
         review_id=review.id,
         reply_text="Thanks Bob! We appreciate you.",
         status=ReplyStatus.PUBLISHED,
-        published_at=datetime.now(timezone.utc),
+        published_at=datetime.now(UTC),
     )
     db_session.add(published_reply)
     db_session.commit()
@@ -682,7 +679,7 @@ def test_review_status_machine_full_happy_path(db_session, sample_agency_and_ten
         reviewer_name="Tester",
         reviewer_display_name="Tester",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
 
@@ -716,7 +713,7 @@ def test_review_status_machine_invalid_transitions():
         reviewer_name="Tester",
         reviewer_display_name="Tester",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.ALREADY_REPLIED,
     )
 
@@ -738,7 +735,7 @@ def test_review_status_machine_invalid_transitions():
 
 def test_celery_poll_task_success(db_session, sample_agency_and_tenant):
     agency, tenant = sample_agency_and_tenant
-    mock_client = reset_mock_google_client()
+    reset_mock_google_client()
 
     conn = GoogleConnection(
         tenant_id=tenant.id,

@@ -1,7 +1,8 @@
 """Stage 3 Critic auditor evaluating human-likeness, specificity, and brand safety."""
 
 import re
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
+
 from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
 from replypilot_ai.schemas import CriticResult
 from replypilot_ai.security_guardrail import audit_reply_security
@@ -10,8 +11,8 @@ from replypilot_ai.security_guardrail import audit_reply_security
 def evaluate_critic_heuristics(
     review_text: str,
     reply_text: str,
-    custom_banned_phrases: Optional[List[str]] = None,
-    knowledge_base: Optional[Sequence[str]] = None,
+    custom_banned_phrases: list[str] | None = None,
+    knowledge_base: Sequence[str] | None = None,
 ) -> CriticResult:
     """
     Deterministic critic auditor for safety, specificity, and human-likeness.
@@ -23,7 +24,7 @@ def evaluate_critic_heuristics(
     """
     banned_audit = validate_banned_phrases(reply_text, custom_banned_phrases)
     violations = list(banned_audit.violations)
-    rewrite_suggestions: List[str] = []
+    rewrite_suggestions: list[str] = []
 
     # 1. Safety Audit (Banned phrases + Security Guardrail)
     score_safe = 9

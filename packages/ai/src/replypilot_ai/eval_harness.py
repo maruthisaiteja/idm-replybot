@@ -1,12 +1,12 @@
-from typing import Optional, List
+from typing import Literal, cast
+
 from replypilot_ai.schemas import (
-    ReviewClassificationResult,
-    SentimentEnum,
-    UrgencyEnum,
+    CriticEvaluation,
     GenerationContext,
     ReplyCandidate,
-    CriticEvaluation,
+    ReviewClassificationResult,
 )
+
 
 class MockLLMEngine:
     """Deterministic local AI engine for testing and offline CI execution."""
@@ -15,7 +15,7 @@ class MockLLMEngine:
         self,
         reviewer_name: str,
         star_rating: int,
-        review_text: Optional[str] = None,
+        review_text: str | None = None,
     ) -> ReviewClassificationResult:
         text = (review_text or "").lower()
 
@@ -24,17 +24,6 @@ class MockLLMEngine:
         has_profanity = any(w in text for w in ["damn", "hell", "crap", "bullshit", "wtf", "scam"])
         has_competitor = any(w in text for w in ["competitor", "down the street", "starbucks", "mcdonalds", "rival"])
 
-        # Determine sentiment & urgency
-        if star_rating >= 4:
-            sentiment = SentimentEnum.POSITIVE
-            urgency = UrgencyEnum.LOW
-        elif star_rating == 3:
-            sentiment = SentimentEnum.NEUTRAL
-            urgency = UrgencyEnum.MEDIUM
-        else:
-            sentiment = SentimentEnum.NEGATIVE
-            urgency = UrgencyEnum.CRITICAL if is_critical else UrgencyEnum.HIGH
-
         requires_human = (
             star_rating <= 2
             or is_critical
@@ -42,17 +31,7 @@ class MockLLMEngine:
             or has_competitor
         )
 
-        escalation_reason = None
-        if is_critical:
-            escalation_reason = "Health, legal, or safety hazard detected"
-        elif has_profanity:
-            escalation_reason = "Profanity detected in customer review"
-        elif has_competitor:
-            escalation_reason = "Competitor mentioned in customer review"
-        elif star_rating <= 2:
-            escalation_reason = "Negative star rating (<= 2 stars) requires manual review"
-
-        topics: List[str] = []
+        topics: list[Literal["speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"]] = []
         if any(w in text for w in ["food", "taste", "delicious", "burger", "pizza", "meal"]):
             topics.append("quality")
         if any(w in text for w in ["wait", "slow", "delay", "minute", "hour"]):
@@ -64,12 +43,16 @@ class MockLLMEngine:
         if not topics:
             topics.append("other")
 
-        rating_band = "5" if star_rating >= 5 else ("4" if star_rating == 4 else ("3" if star_rating == 3 else "1-2"))
+        rating_band: Literal["5", "4", "3", "1-2"] = (
+            "5" if star_rating >= 5 else ("4" if star_rating == 4 else ("3" if star_rating == 3 else "1-2"))
+        )
         has_text = bool(review_text and review_text.strip())
         text_len = len(review_text) if review_text else 0
-        text_length = "empty" if not has_text else ("short" if text_len < 40 else ("medium" if text_len < 150 else "long"))
+        text_length: Literal["empty", "short", "medium", "long"] = (
+            "empty" if not has_text else ("short" if text_len < 40 else ("medium" if text_len < 150 else "long"))
+        )
 
-        risk_flag = "none"
+        risk_flag: Literal["none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"] = "none"
         if is_critical:
             risk_flag = "legal_threat"
         elif has_profanity:
@@ -79,13 +62,20 @@ class MockLLMEngine:
         elif requires_human:
             risk_flag = "needs_human"
 
-        reply_mode = "hold" if requires_human else ("short_thanks" if text_length == "short" else "warm_detail")
+        reply_mode: Literal["short_thanks", "warm_detail", "appreciate_and_improve", "empathize_and_move_offline", "answer_question", "hold"] = (
+            "hold" if requires_human else ("short_thanks" if text_length == "short" else "warm_detail")
+        )
+        lang_val: Literal["en", "hi", "te", "hinglish", "tenglish", "other"] = (
+            cast(Literal["en", "hi", "te", "hinglish", "tenglish", "other"], "other")
+            if any(w in text for w in ["gracias", "comida", "excelente", "servicio"])
+            else "en"
+        )
 
         return ReviewClassificationResult(
             rating_band=rating_band,
             has_text=has_text,
             text_length=text_length,
-            language="es" if any(w in text for w in ["gracias", "comida", "excelente", "servicio"]) else "en",
+            language=lang_val,
             sentiment="positive" if star_rating >= 4 else ("mixed" if star_rating == 3 else "negative"),
             topics=topics,
             risk_flag=risk_flag,
@@ -119,7 +109,7 @@ class MockLLMEngine:
             reasoning="Generated using deterministic mock engine based on rating and context.",
         )
 
-    def critic_reply(self, reply_text: str, banned_phrases: List[str]) -> CriticEvaluation:
+    def critic_reply(self, reply_text: str, banned_phrases: list[str]) -> CriticEvaluation:
         text_lower = reply_text.lower()
         violated = [phrase for phrase in banned_phrases if phrase.lower() in text_lower]
 

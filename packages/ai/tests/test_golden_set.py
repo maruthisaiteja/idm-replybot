@@ -1,6 +1,5 @@
 """Golden Set benchmark evaluation tests verifying accuracy thresholds."""
 
-import pytest
 from evals.run_evals import load_golden_set, run_evaluations
 from replypilot_ai.provider import MockLLMProvider
 

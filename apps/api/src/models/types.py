@@ -1,8 +1,8 @@
-from enum import Enum
 import json
-from typing import Any, List, Optional
+from enum import StrEnum
+from typing import Any
+
 from sqlalchemy import JSON, TypeDecorator
-from sqlalchemy.dialects.postgresql import ARRAY, FLOAT
 
 try:
     from pgvector.sqlalchemy import Vector as PGVector
@@ -10,7 +10,7 @@ try:
 except ImportError:
     HAS_PGVECTOR = False
 
-class ReviewStatus(str, Enum):
+class ReviewStatus(StrEnum):
     NEW = "new"
     CLASSIFIED = "classified"
     GENERATED = "generated"
@@ -22,7 +22,7 @@ class ReviewStatus(str, Enum):
     ALREADY_REPLIED = "already_replied"
     SKIPPED = "skipped"
 
-class ReplyStatus(str, Enum):
+class ReplyStatus(StrEnum):
     DRAFT = "draft"
     SCHEDULED = "scheduled"
     PUBLISHED = "published"
@@ -30,30 +30,30 @@ class ReplyStatus(str, Enum):
     FAILED = "failed"
     SKIPPED = "skipped"
 
-class Sentiment(str, Enum):
+class Sentiment(StrEnum):
     POSITIVE = "positive"
     NEUTRAL = "neutral"
     NEGATIVE = "negative"
 
-class Urgency(str, Enum):
+class Urgency(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
     CRITICAL = "critical"
 
-class JobStatus(str, Enum):
+class JobStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
 
-class BannedPhraseMatchType(str, Enum):
+class BannedPhraseMatchType(StrEnum):
     EXACT = "exact"
     CONTAINS = "contains"
     REGEX = "regex"
 
-class EmojiPolicy(str, Enum):
+class EmojiPolicy(StrEnum):
     NEVER = "never"
     MINIMAL = "minimal"
     ENCOURAGED = "encouraged"
@@ -76,14 +76,14 @@ class VectorType(TypeDecorator):
             return dialect.type_descriptor(PGVector(self.dim))
         return dialect.type_descriptor(JSON())
 
-    def process_bind_param(self, value: Optional[List[float]], dialect) -> Any:
+    def process_bind_param(self, value: list[float] | None, dialect) -> Any:
         if value is None:
             return None
         if dialect.name == "postgresql" and HAS_PGVECTOR:
             return value
         return value
 
-    def process_result_value(self, value: Any, dialect) -> Optional[List[float]]:
+    def process_result_value(self, value: Any, dialect) -> list[float] | None:
         if value is None:
             return None
         if isinstance(value, list):
@@ -95,4 +95,4 @@ class VectorType(TypeDecorator):
                     return [float(x) for x in parsed]
             except Exception:
                 pass
-        return value
+        return None

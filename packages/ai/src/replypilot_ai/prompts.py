@@ -1,12 +1,11 @@
 """Versioned prompt loader and prompt template definitions for ReplyPilot AI."""
 
 from pathlib import Path
-from typing import Dict
 
 # Directory containing versioned prompt text files
 PROMPTS_DIR = Path(__file__).resolve().parent.parent.parent / "prompts"
 
-_PROMPT_CACHE: Dict[str, str] = {}
+_PROMPT_CACHE: dict[str, str] = {}
 
 
 def load_prompt(prompt_name: str, use_cache: bool = True) -> str:

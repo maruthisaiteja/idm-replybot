@@ -1,9 +1,12 @@
-from typing import Optional
-from sqlalchemy import Boolean, Enum as SQLEnum, String
+
+from sqlalchemy import Boolean, String
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.core.database import Base
 from src.models.base import TenantScopedModelMixin
 from src.models.types import BannedPhraseMatchType
+
 
 class BannedPhrase(Base, TenantScopedModelMixin):
     """
@@ -17,7 +20,7 @@ class BannedPhrase(Base, TenantScopedModelMixin):
         default=BannedPhraseMatchType.CONTAINS,
         nullable=False,
     )
-    replacement: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    replacement: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     def __repr__(self) -> str:

@@ -1,24 +1,25 @@
 import logging
-from typing import Any, Dict, List, Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from replypilot_ai.case_matrix import CASE_MATRIX, resolve_case
+from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
+from replypilot_ai.provider import get_llm_provider
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.models.audit_log import AuditLog
 from src.models.banned_phrase import BannedPhrase
 from src.models.knowledge_base import KnowledgeBaseEntry
-from src.models.reply import Reply
 from src.models.review import Review
 from src.models.tenant import Tenant
-from src.models.types import BannedPhraseMatchType, EmojiPolicy, ReplyStatus, ReviewStatus, Sentiment
+from src.models.types import (
+    BannedPhraseMatchType,
+    EmojiPolicy,
+    ReviewStatus,
+)
 from src.models.voice import VoiceProfile
 from src.services.scheduler_service import get_scheduler_service
-from replypilot_ai.case_matrix import CASE_MATRIX, resolve_case
-from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
-from replypilot_ai.provider import get_llm_provider
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +38,13 @@ class PolicySchema(BaseModel):
 
 
 class PolicyUpdatePayload(BaseModel):
-    mode: Optional[str] = Field(None, description="'auto_all', 'auto_positive_only', or 'approve_all'")
-    min_delay_hours: Optional[float] = Field(None, ge=0.0)
-    max_delay_hours: Optional[float] = Field(None, ge=0.0)
-    active_hours_start: Optional[int] = Field(None, ge=0, le=23)
-    active_hours_end: Optional[int] = Field(None, ge=1, le=24)
-    daily_reply_cap: Optional[int] = Field(None, ge=1)
-    burst_limit: Optional[int] = Field(None, ge=1)
+    mode: str | None = Field(None, description="'auto_all', 'auto_positive_only', or 'approve_all'")
+    min_delay_hours: float | None = Field(None, ge=0.0)
+    max_delay_hours: float | None = Field(None, ge=0.0)
+    active_hours_start: int | None = Field(None, ge=0, le=23)
+    active_hours_end: int | None = Field(None, ge=1, le=24)
+    daily_reply_cap: int | None = Field(None, ge=1)
+    burst_limit: int | None = Field(None, ge=1)
 
 
 def _get_tenant_or_404(tenant_id: uuid.UUID, db: Session) -> Tenant:
@@ -193,12 +194,12 @@ async def list_tenants(db: Session = Depends(get_sync_db)):
 
 
 class VoiceProfileUpdatePayload(BaseModel):
-    name: Optional[str] = None
-    tone: Optional[str] = None
-    formality_level: Optional[int] = Field(None, ge=1, le=5)
-    emoji_policy: Optional[str] = None
-    sign_off_phrase: Optional[str] = None
-    special_instructions: Optional[str] = None
+    name: str | None = None
+    tone: str | None = None
+    formality_level: int | None = Field(None, ge=1, le=5)
+    emoji_policy: str | None = None
+    sign_off_phrase: str | None = None
+    special_instructions: str | None = None
 
 
 @router.get("/tenants/{id}/voice")
@@ -270,7 +271,7 @@ async def update_tenant_voice(
 class BannedPhraseCreatePayload(BaseModel):
     phrase: str = Field(..., min_length=1, max_length=255)
     match_type: str = "contains"
-    replacement: Optional[str] = None
+    replacement: str | None = None
 
 
 @router.get("/tenants/{id}/banned-phrases")
@@ -463,18 +464,18 @@ async def get_tenant_audit_logs(
     )
     return [
         {
-            "id": str(l.id),
-            "tenant_id": str(l.tenant_id) if l.tenant_id else None,
-            "actor": "ai_pipeline" if "review_" in l.action or "reply_" in l.action else "agency_admin",
-            "actor_type": "ai_pipeline" if "review_" in l.action or "reply_" in l.action else "agency_admin",
-            "action": l.action,
-            "entity_type": l.entity_type,
-            "entity_id": l.entity_id,
-            "details": l.details,
-            "timestamp": l.created_at.isoformat() if l.created_at else None,
-            "ip_address": l.ip_address or "system",
+            "id": str(log_entry.id),
+            "tenant_id": str(log_entry.tenant_id) if log_entry.tenant_id else None,
+            "actor": "ai_pipeline" if "review_" in log_entry.action or "reply_" in log_entry.action else "agency_admin",
+            "actor_type": "ai_pipeline" if "review_" in log_entry.action or "reply_" in log_entry.action else "agency_admin",
+            "action": log_entry.action,
+            "entity_type": log_entry.entity_type,
+            "entity_id": log_entry.entity_id,
+            "details": log_entry.details,
+            "timestamp": log_entry.created_at.isoformat() if log_entry.created_at else None,
+            "ip_address": log_entry.ip_address or "system",
         }
-        for l in logs
+        for log_entry in logs
     ]
 
 
@@ -502,9 +503,9 @@ async def test_voice_playground_live(
     case_code = resolve_case(cls_res, payload.review_text, payload.star_rating)
     case_def = CASE_MATRIX.get(case_code)
 
-    vp = db.query(VoiceProfile).filter(VoiceProfile.tenant_id == id, VoiceProfile.is_active == True).first()
-    kb = [f"{k.title}: {k.content}" for k in db.query(KnowledgeBaseEntry).filter(KnowledgeBaseEntry.tenant_id == id, KnowledgeBaseEntry.is_active == True).all()]
-    banned = [b.phrase for b in db.query(BannedPhrase).filter(BannedPhrase.tenant_id == id, BannedPhrase.is_active == True).all()]
+    vp = db.query(VoiceProfile).filter(VoiceProfile.tenant_id == id, VoiceProfile.is_active.is_(True)).first()
+    kb = [f"{k.title}: {k.content}" for k in db.query(KnowledgeBaseEntry).filter(KnowledgeBaseEntry.tenant_id == id, KnowledgeBaseEntry.is_active.is_(True)).all()]
+    banned = [b.phrase for b in db.query(BannedPhrase).filter(BannedPhrase.tenant_id == id, BannedPhrase.is_active.is_(True)).all()]
 
     gen_res = run_human_likeness_pipeline(
         provider=provider,

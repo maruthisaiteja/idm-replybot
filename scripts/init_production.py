@@ -5,8 +5,8 @@ Wipes all mock/synthetic data (Apex Dental, Chai Point, fake reviews)
 and initializes the clean production database for IDM Smart Tech.
 """
 from __future__ import annotations
+
 import asyncio
-import os
 import sys
 from pathlib import Path
 
@@ -23,26 +23,25 @@ for search_path in [
         sys.path.insert(0, str(search_path))
 
 from sqlalchemy import delete
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-
-from src.core.database import Base
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from src.core.auth import UserRole
+from src.core.database import Base
 from src.core.security import hash_password
-from src.models.types import EmojiPolicy
 from src.models.agency import Agency
-from src.models.user import User
-from src.models.tenant import Tenant
-from src.models.google_connection import GoogleConnection
-from src.models.location import Location
-from src.models.review import Review
-from src.models.classification import Classification
-from src.models.reply import Reply
-from src.models.voice import VoiceProfile, VoiceSample
-from src.models.edit_pair import EditPair
-from src.models.banned_phrase import BannedPhrase
-from src.models.knowledge_base import KnowledgeBaseEntry
 from src.models.audit_log import AuditLog
+from src.models.banned_phrase import BannedPhrase
+from src.models.classification import Classification
+from src.models.edit_pair import EditPair
+from src.models.google_connection import GoogleConnection
 from src.models.job import Job
+from src.models.knowledge_base import KnowledgeBaseEntry
+from src.models.location import Location
+from src.models.reply import Reply
+from src.models.review import Review
+from src.models.tenant import Tenant
+from src.models.types import EmojiPolicy
+from src.models.user import User
+from src.models.voice import VoiceProfile, VoiceSample
 
 DB_URL = "sqlite+aiosqlite:///./replypilot_dev.db"
 
@@ -198,7 +197,7 @@ async def purge_and_setup_production():
     print(f"   ✓ Owner / Admin   : {admin_user.full_name} ({admin_user.email})")
     print(f"   ✓ Business Tenant : {tenant.name} ({tenant.industry})")
     print(f"   ✓ Policy Mode     : {tenant.settings['publishing_policy']} (100% automated)")
-    print(f"   ✓ Reviews in DB   : 0 (Ready for live Google sync)")
+    print("   ✓ Reviews in DB   : 0 (Ready for live Google sync)")
     print("=" * 70 + "\n")
 
 if __name__ == "__main__":

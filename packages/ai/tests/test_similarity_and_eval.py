@@ -1,14 +1,15 @@
 import pytest
 from replypilot_ai import (
-    evaluate_reply_similarity,
-    calculate_cosine_similarity,
-    calculate_jaccard_similarity,
-    has_identical_prefix,
-    MockLLMEngine,
     GenerationContext,
+    MockLLMEngine,
     SentimentEnum,
     UrgencyEnum,
+    calculate_cosine_similarity,
+    calculate_jaccard_similarity,
+    evaluate_reply_similarity,
+    has_identical_prefix,
 )
+
 
 def test_has_identical_prefix():
     text1 = "Thank you so much for your visit today!"
@@ -43,7 +44,7 @@ def test_evaluate_reply_similarity():
 
 def test_mock_llm_engine():
     engine = MockLLMEngine()
-    
+
     # Positive review classification
     c1 = engine.classify_review(
         reviewer_name="Sarah",

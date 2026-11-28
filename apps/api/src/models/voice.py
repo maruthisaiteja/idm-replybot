@@ -1,14 +1,17 @@
-from typing import TYPE_CHECKING, List, Optional
 import uuid
-from sqlalchemy import Boolean, Enum as SQLEnum, ForeignKey, Integer, String, Text
+from typing import TYPE_CHECKING, Optional
+
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
-from src.models.base import TenantScopedModelMixin, GUID
+from src.models.base import GUID, TenantScopedModelMixin
 from src.models.types import EmojiPolicy, VectorType
 
 if TYPE_CHECKING:
-    from src.models.tenant import Tenant
     from src.models.location import Location
+    from src.models.tenant import Tenant
 
 class VoiceProfile(Base, TenantScopedModelMixin):
     """
@@ -16,7 +19,7 @@ class VoiceProfile(Base, TenantScopedModelMixin):
     """
     __tablename__ = "voice_profiles"
 
-    location_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("locations.id", ondelete="CASCADE"),
         nullable=True,
@@ -30,14 +33,14 @@ class VoiceProfile(Base, TenantScopedModelMixin):
         default=EmojiPolicy.MINIMAL,
         nullable=False,
     )
-    sign_off_phrase: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    special_instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sign_off_phrase: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    special_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Relationships
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="voice_profiles")
     location: Mapped[Optional["Location"]] = relationship("Location", back_populates="voice_profiles")
-    samples: Mapped[List["VoiceSample"]] = relationship(
+    samples: Mapped[list["VoiceSample"]] = relationship(
         "VoiceSample", back_populates="voice_profile", cascade="all, delete-orphan"
     )
 
@@ -59,11 +62,11 @@ class VoiceSample(Base, TenantScopedModelMixin):
     sample_review_text: Mapped[str] = mapped_column(Text, nullable=False)
     sample_reply_text: Mapped[str] = mapped_column(Text, nullable=False)
     star_rating: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
-    source: Mapped[Optional[str]] = mapped_column(String(50), default="manual", nullable=True)
-    notes: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    
+    source: Mapped[str | None] = mapped_column(String(50), default="manual", nullable=True)
+    notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Vector embedding of the sample review for dynamic RAG few-shot retrieval
-    embedding: Mapped[Optional[List[float]]] = mapped_column(VectorType(1536), nullable=True)
+    embedding: Mapped[list[float] | None] = mapped_column(VectorType(1536), nullable=True)
 
     # Relationships
     voice_profile: Mapped["VoiceProfile"] = relationship("VoiceProfile", back_populates="samples")

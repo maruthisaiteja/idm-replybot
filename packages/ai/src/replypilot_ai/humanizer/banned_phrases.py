@@ -2,10 +2,9 @@
 
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional
 
 # The 11 canonical corporate/robotic banned phrases
-CANONICAL_BANNED_PHRASES: List[str] = [
+CANONICAL_BANNED_PHRASES: list[str] = [
     "valued customer",
     "we sincerely appreciate",
     "thank you for taking the time",
@@ -40,8 +39,8 @@ class BannedPhraseCheckResult:
     """Result of banned phrase and formatting constraint audit."""
 
     is_valid: bool
-    violations: List[str] = field(default_factory=list)
-    banned_phrases_found: List[str] = field(default_factory=list)
+    violations: list[str] = field(default_factory=list)
+    banned_phrases_found: list[str] = field(default_factory=list)
     has_em_dash: bool = False
     exclamation_count: int = 0
     emoji_count: int = 0
@@ -54,7 +53,7 @@ def count_emojis(text: str) -> int:
 
 def validate_banned_phrases(
     text: str,
-    custom_banned_phrases: Optional[List[str]] = None,
+    custom_banned_phrases: list[str] | None = None,
 ) -> BannedPhraseCheckResult:
     """
     Audit reply text against corporate cliches and human-likeness hard constraints:
@@ -64,8 +63,8 @@ def validate_banned_phrases(
     4. Maximum 1 exclamation mark (!)
     5. Maximum 1 emoji
     """
-    violations: List[str] = []
-    banned_found: List[str] = []
+    violations: list[str] = []
+    banned_found: list[str] = []
     text_lower = text.lower()
 
     # Check canonical banned phrases

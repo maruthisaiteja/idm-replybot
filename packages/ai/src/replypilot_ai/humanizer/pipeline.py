@@ -1,19 +1,20 @@
 """Human-Likeness generation and auditing pipeline with 3-attempt retry loop."""
 
 import logging
-from typing import Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
+
 from replypilot_ai.case_matrix import CaseCode, get_case_prompt_instructions, resolve_case
 from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
-from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
 from replypilot_ai.humanizer.similarity_gate import SimilarityGate
 from replypilot_ai.humanizer.structure_randomizer import sample_structure_plan
-from replypilot_ai.security_guardrail import sanitize_reply
 from replypilot_ai.schemas import (
     ClassificationResult,
     CriticResult,
     SimilarityCheckResult,
     StructurePlan,
 )
+from replypilot_ai.security_guardrail import sanitize_reply
 
 logger = logging.getLogger(__name__)
 
@@ -26,11 +27,11 @@ class GenerationPipelineResult:
         success: bool,
         reply_text: str,
         attempts: int,
-        structure_plan: Optional[StructurePlan] = None,
-        critic_result: Optional[CriticResult] = None,
-        similarity_result: Optional[SimilarityCheckResult] = None,
+        structure_plan: StructurePlan | None = None,
+        critic_result: CriticResult | None = None,
+        similarity_result: SimilarityCheckResult | None = None,
         routed_to_hold: bool = False,
-        hold_reason: Optional[str] = None,
+        hold_reason: str | None = None,
     ):
         self.success = success
         self.reply_text = reply_text
@@ -41,7 +42,7 @@ class GenerationPipelineResult:
         self.routed_to_hold = routed_to_hold
         self.hold_reason = hold_reason
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "success": self.success,
             "reply_text": self.reply_text,
@@ -61,13 +62,13 @@ def run_human_likeness_pipeline(
     review_text: str,
     business_name: str = "Our Business",
     voice_tone: str = "warm, authentic, professional",
-    knowledge_base: Optional[List[str]] = None,
-    recent_replies: Optional[Sequence[str]] = None,
-    recent_openers: Optional[Sequence[str]] = None,
-    custom_banned_phrases: Optional[List[str]] = None,
+    knowledge_base: list[str] | None = None,
+    recent_replies: Sequence[str] | None = None,
+    recent_openers: Sequence[str] | None = None,
+    custom_banned_phrases: list[str] | None = None,
     max_attempts: int = 3,
-    sign_off_phrase: Optional[str] = None,
-    special_instructions: Optional[str] = None,
+    sign_off_phrase: str | None = None,
+    special_instructions: str | None = None,
     allow_emoji: bool = False,
 ) -> GenerationPipelineResult:
     """
@@ -96,17 +97,18 @@ def run_human_likeness_pipeline(
         )
 
     past_replies = list(recent_replies or [])
-    tracked_openers = list(recent_openers or [r.split()[:4] for r in past_replies[-50:] if r])
-    # Flatten opener strings if list of tokens
-    normalized_openers = [
-        op if isinstance(op, str) else " ".join(op) for op in tracked_openers
-    ]
+    if recent_openers is not None:
+        normalized_openers = [
+            op if isinstance(op, str) else " ".join(op) for op in recent_openers
+        ]
+    else:
+        normalized_openers = [" ".join(r.split()[:4]) for r in past_replies[-50:] if r]
 
     similarity_gate = SimilarityGate()
-    failure_log: List[str] = []
-    last_structure_plan: Optional[StructurePlan] = None
-    last_critic_result: Optional[CriticResult] = None
-    last_similarity_result: Optional[SimilarityCheckResult] = None
+    failure_log: list[str] = []
+    last_structure_plan: StructurePlan | None = None
+    last_critic_result: CriticResult | None = None
+    last_similarity_result: SimilarityCheckResult | None = None
 
     for attempt in range(1, max_attempts + 1):
         # 1. Sample structure plan avoiding recent openers

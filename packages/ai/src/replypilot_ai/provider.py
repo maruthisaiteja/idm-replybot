@@ -4,23 +4,18 @@ import json
 import logging
 import os
 import re
-import httpx
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+import httpx
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
 from replypilot_ai.case_matrix import CaseCode, resolve_case
-from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
 from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
-from replypilot_ai.humanizer.structure_randomizer import sample_structure_plan
-from replypilot_ai.security_guardrail import (
-    audit_reply_security,
-    detect_prompt_injection,
-    sanitize_reply,
-)
 from replypilot_ai.prompts import (
     CLASSIFIER_PROMPT_V1,
     CRITIC_PROMPT_V1,
@@ -44,6 +39,9 @@ from replypilot_ai.schemas import (
     create_fallback_classification,
     parse_and_validate_classification,
 )
+from replypilot_ai.security_guardrail import (
+    detect_prompt_injection,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +59,7 @@ class LLMProvider(ABC):
         text: str,
         rating: int = 5,
         reviewer_name: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> ClassificationResult:
         """Classify customer review into structured Stage 1 schema."""
         pass
@@ -70,7 +68,7 @@ class LLMProvider(ABC):
     def generate(
         self,
         prompt: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> str:
         """Generate tailored review reply respecting voice tone and constraints."""
         pass
@@ -80,7 +78,7 @@ class LLMProvider(ABC):
         self,
         review: str,
         reply: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> CriticResult:
         """Audit draft reply for human-likeness, specificity, and safety."""
         pass
@@ -95,10 +93,10 @@ class AnthropicClaudeProvider(LLMProvider):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model_classify: Optional[str] = None,
-        model_generate: Optional[str] = None,
-        model_critic: Optional[str] = None,
+        api_key: str | None = None,
+        model_classify: str | None = None,
+        model_generate: str | None = None,
+        model_critic: str | None = None,
     ):
         self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
         if not self.api_key:
@@ -106,9 +104,9 @@ class AnthropicClaudeProvider(LLMProvider):
 
         import anthropic
         self.client = anthropic.Anthropic(api_key=self.api_key)
-        self.model_classify = model_classify or os.getenv("MODEL_CLASSIFY", "claude-3-5-haiku-20241022")
-        self.model_generate = model_generate or os.getenv("MODEL_GENERATE", "claude-3-5-sonnet-20241022")
-        self.model_critic = model_critic or os.getenv("MODEL_CRITIC", "claude-3-5-sonnet-20241022")
+        self.model_classify: str = model_classify or os.getenv("MODEL_CLASSIFY") or "claude-3-5-haiku-20241022"
+        self.model_generate: str = model_generate or os.getenv("MODEL_GENERATE") or "claude-3-5-sonnet-20241022"
+        self.model_critic: str = model_critic or os.getenv("MODEL_CRITIC") or "claude-3-5-sonnet-20241022"
 
     def _wrap_user_text(self, text: str, tag: str = "customer_review") -> str:
         """Wrap untrusted user input in safety delimiters to guard against prompt injection."""
@@ -120,7 +118,7 @@ class AnthropicClaudeProvider(LLMProvider):
         text: str,
         rating: int = 5,
         reviewer_name: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> ClassificationResult:
         """Classify review via Claude Haiku with robust JSON retry and fallback."""
         system_prompt = load_prompt(CLASSIFIER_PROMPT_V1)
@@ -136,7 +134,6 @@ class AnthropicClaudeProvider(LLMProvider):
             response = self.client.messages.create(
                 model=self.model_classify,
                 max_tokens=600,
-                temperature=0.0,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_message}],
             )
@@ -146,7 +143,6 @@ class AnthropicClaudeProvider(LLMProvider):
                 retry_res = self.client.messages.create(
                     model=self.model_classify,
                     max_tokens=600,
-                    temperature=0.0,
                     system=system_prompt,
                     messages=[
                         {"role": "user", "content": user_message},
@@ -164,14 +160,14 @@ class AnthropicClaudeProvider(LLMProvider):
     def generate(
         self,
         prompt: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> str:
         """Generate authentic reply via Claude Sonnet."""
         ctx = context or {}
         system_template = load_prompt(GENERATOR_PROMPT_V1)
         wrapped_review = self._wrap_user_text(prompt)
 
-        structure_plan: Optional[StructurePlan] = ctx.get("structure_plan")
+        structure_plan: StructurePlan | None = ctx.get("structure_plan")
         opener_dir = (
             f"Use opener: '{structure_plan.opener_text}' (style: {structure_plan.opener_style})"
             if structure_plan
@@ -197,7 +193,6 @@ class AnthropicClaudeProvider(LLMProvider):
         response = self.client.messages.create(
             model=self.model_generate,
             max_tokens=300,
-            temperature=0.7,
             system=filled_system,
             messages=[{"role": "user", "content": f"Generate the review reply for:\n{wrapped_review}"}],
         )
@@ -207,7 +202,7 @@ class AnthropicClaudeProvider(LLMProvider):
         self,
         review: str,
         reply: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> CriticResult:
         """Adversarial critique pass via Claude Sonnet."""
         ctx = context or {}
@@ -225,7 +220,6 @@ class AnthropicClaudeProvider(LLMProvider):
             response = self.client.messages.create(
                 model=self.model_critic,
                 max_tokens=500,
-                temperature=0.0,
                 system=system_prompt,
                 messages=[{"role": "user", "content": user_content}],
             )
@@ -345,7 +339,7 @@ class MockLLMProvider(LLMProvider):
         text: str,
         rating: int = 5,
         reviewer_name: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> ClassificationResult:
         """Deterministic classification logic covering all golden-set dimensions."""
         clean_text = (text or "").strip()
@@ -405,7 +399,7 @@ class MockLLMProvider(LLMProvider):
         repeat_customer_signal = any(sig in text_lower for sig in repeat_signals)
 
         # 7. mentioned_staff
-        mentioned_staff: List[str] = []
+        mentioned_staff: list[str] = []
         staff_patterns = [
             r"\bshoutout to\s+([A-Za-z]+)\b",
             r"\bthanks to\s+([A-Za-z]+)\b",
@@ -427,7 +421,7 @@ class MockLLMProvider(LLMProvider):
         mentioned_staff = list(dict.fromkeys(mentioned_staff))
 
         # 8. specific_details
-        specific_details: List[str] = []
+        specific_details: list[str] = []
         detail_keywords = [
             "tacos", "pizza", "burger", "coffee", "latte", "espresso", "pasta",
             "curry", "biryani", "oil change", "brakes", "haircut", "highlights",
@@ -439,7 +433,7 @@ class MockLLMProvider(LLMProvider):
                 specific_details.append(dk)
 
         # 9. topics
-        topics: List[TopicType] = []
+        topics: list[TopicType] = []
         if any(w in text_lower for w in ["fast", "quick", "wait", "slow", "delay", "minute", "hour", "prompt", "timing"]):
             topics.append("speed")
         if any(w in text_lower for w in ["taste", "delicious", "fresh", "best", "bad", "flavor", "clean", "atmosphere", "vibe", "quality", "incredible", "amazing", "food", "pizza", "meal", "dish", "tasty"]):
@@ -554,17 +548,17 @@ class MockLLMProvider(LLMProvider):
     def generate(
         self,
         prompt: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> str:
         """Deterministic reply generation adhering strictly to case matrix & humanizer rules."""
         ctx = context or {}
-        classification: Optional[ClassificationResult] = ctx.get("classification")
+        classification: ClassificationResult | None = ctx.get("classification")
         star_rating: int = ctx.get("star_rating", 5)
         reviewer_name: str = ctx.get("reviewer_name", "there")
         business_name: str = ctx.get("business_name", "Our Business")
         first_name = reviewer_name.split()[0].title() if reviewer_name and reviewer_name.strip() else "there"
 
-        structure_plan: Optional[StructurePlan] = ctx.get("structure_plan")
+        structure_plan: StructurePlan | None = ctx.get("structure_plan")
         opener_text = structure_plan.opener_text if structure_plan and structure_plan.opener_text else f"Hi {first_name},"
 
         if not classification:
@@ -590,27 +584,27 @@ class MockLLMProvider(LLMProvider):
                 f"नमस्ते {first_name}, आपकी सकारात्मक प्रतिक्रिया पढ़कर हमारे पूरे दल को बहुत प्रसन्नता हुई। अगली बार फिर अवश्य पधारें।",
                 f"नमस्ते {first_name}, {business_name} पर भरोसा करने के लिए दिल से आभार। आपकी सेवा करना हमारे लिए गर्व की बात है।",
             ]
-            return hindi_templates[seed % len(hindi_templates)]
+            return str(hindi_templates[seed % len(hindi_templates)])
         if classification.language == "te" and classification.script == "telugu":
             telugu_templates = [
                 f"నమస్కారం {first_name}, {business_name} సందర్శించినందుకు మరియు మీ సమీక్షను పంచుకున్నందుకు ధన్యవాదాలు. మిమ్మల్ని మళ్లీ చూడాలని ఆశిస్తున్నాము.",
                 f"నమస్కారం {first_name}, మీ అనుభవం బాగున్నందుకు మా బృందం చాలా సంతోషిస్తోంది. త్వరలోనే మళ్లీ కలుద్దాం.",
                 f"నమస్కారం {first_name}, మీ మద్దతుకు మా హృదయపూర్వక ధన్యవాదాలు. మళ్లీ రావాలని కోరుకుంటున్నాము.",
             ]
-            return telugu_templates[seed % len(telugu_templates)]
+            return str(telugu_templates[seed % len(telugu_templates)])
         if classification.language == "hinglish":
             hinglish_templates = [
                 f"Hello {first_name}, {business_name} visit karne aur itna accha review dene ke liye shukriya. Agli baar phir milte hain!",
                 f"Hello {first_name}, aapka feedback padhkar bohot accha laga. {business_name} mein aapka swagat hamesha rahega!",
                 f"Hello {first_name}, positive review ke liye dil se thank you. Next time aane par zaroor miliye!",
             ]
-            return hinglish_templates[seed % len(hinglish_templates)]
+            return str(hinglish_templates[seed % len(hinglish_templates)])
         if classification.language == "tenglish":
             tenglish_templates = [
                 f"Hello {first_name}, {business_name} visit chesinanduku chala thanks. Meeku service nachinందుకు santhosham ga undhi.",
                 f"Hello {first_name}, mee review chusi team antha happy ga feel ayyamu. Malli kaluddham!",
             ]
-            return tenglish_templates[seed % len(tenglish_templates)]
+            return str(tenglish_templates[seed % len(tenglish_templates)])
 
         # C8: Question Answer
         if case_code == CaseCode.C8:
@@ -624,7 +618,7 @@ class MockLLMProvider(LLMProvider):
                     f"We are always glad to accommodate special requests on our {echo_word or 'dishes'}.",
                     f"You can check our daily specials or ask our floor staff about {echo_word or 'options'} on arrival.",
                     f"Our team takes pride in accommodating diverse preferences for our {echo_word or 'specialties'}.",
-                    f"Feel free to ring our management team to walk through any dietary specifics.",
+                    "Feel free to ring our management team to walk through any dietary specifics.",
                     f"We post our seasonal ingredient lists and {echo_word or 'item'} guides right on our site.",
                     f"Our servers will gladly walk you through all our current {echo_word or 'dishes'} when you visit.",
                     f"We regularly feature vegetarian and allergy-friendly variations of our {echo_word or 'favorites'}.",
@@ -873,7 +867,7 @@ class MockLLMProvider(LLMProvider):
         elif case_code == CaseCode.C5:
             c5_bodies = [
                 f"We appreciate hearing both what worked well and where our service fell behind regarding the {echo_word or 'experience'}.",
-                f"Thank you for letting us know where our timing came up short during your recent meal.",
+                "Thank you for letting us know where our timing came up short during your recent meal.",
                 f"Constructive reviews like yours help our management team pinpoint service delays with the {echo_word or 'order'}.",
                 f"Hearing balanced feedback allows our kitchen and floor staff to tighten up our pace on the {echo_word or 'service'}.",
                 f"We are glad parts of your visit were positive, but we know we can do better regarding the {echo_word or 'visit'}.",
@@ -935,9 +929,9 @@ class MockLLMProvider(LLMProvider):
         elif case_code == CaseCode.C6:
             c6_openers = [
                 f"We are sorry to hear that your experience fell short of expectations regarding the {echo_word or 'visit'}.",
-                f"We regret that your visit did not meet the standard of quality you deserved.",
+                "We regret that your visit did not meet the standard of quality you deserved.",
                 f"Hearing about your frustrating experience with the {echo_word or 'service'} is concerning to our team.",
-                f"We apologize for the issues you encountered during your stop with us.",
+                "We apologize for the issues you encountered during your stop with us.",
                 f"We are troubled to learn that our service fell short regarding the {echo_word or 'meal'}.",
                 f"We take your concerns regarding the {echo_word or 'order'} very seriously.",
                 f"We are genuinely sorry your time with us was disappointing regarding the {echo_word or 'food'}.",
@@ -945,7 +939,7 @@ class MockLLMProvider(LLMProvider):
                 f"We are disheartened to hear that your meal regarding the {echo_word or 'dining'} missed the mark.",
                 f"It is disappointing to know your time at {business_name} was anything less than excellent.",
                 f"We never want a guest to leave feeling dissatisfied with their {echo_word or 'order'}.",
-                f"Our whole restaurant team is truly sorry that we failed to provide a great visit.",
+                "Our whole restaurant team is truly sorry that we failed to provide a great visit.",
             ]
             c6_bodies = [
                 "We take guest feedback seriously and want to understand what occurred during your order.",
@@ -1010,17 +1004,17 @@ class MockLLMProvider(LLMProvider):
                 target_word = echo_word or "visit"
                 general_sentences = [
                     f"Hearing that your {target_word} was so enjoyable means the world to our team.",
-                    f"Our staff works hard every day to provide an authentic, welcoming experience for guests.",
+                    "Our staff works hard every day to provide an authentic, welcoming experience for guests.",
                     f"We take tremendous pride in our hospitality and are so pleased your {target_word} reflected that.",
-                    f"Knowing you had such a wonderful dining trip makes our work genuinely rewarding.",
+                    "Knowing you had such a wonderful dining trip makes our work genuinely rewarding.",
                     f"Thank you for recognizing the care and attentiveness our crew brings to each {target_word}.",
-                    f"It is always a treat knowing our guests left feeling relaxed and well looked after.",
+                    "It is always a treat knowing our guests left feeling relaxed and well looked after.",
                     f"Your kind words regarding the {target_word} give our kitchen and floor team an incredible boost.",
                     f"We are so glad everything came together smoothly for your gathering at {business_name}.",
-                    f"Creating memorable visits is what drives our crew from morning to night.",
+                    "Creating memorable visits is what drives our crew from morning to night.",
                     f"We truly appreciate you taking a moment to highlight your {target_word} with us.",
-                    f"It is an honor to serve our local community with food and hospitality we believe in.",
-                    f"Our team was thrilled to read your glowing comments after your recent stop.",
+                    "It is an honor to serve our local community with food and hospitality we believe in.",
+                    "Our team was thrilled to read your glowing comments after your recent stop.",
                     f"Your lovely compliments regarding the {target_word} bring joy to our whole crew.",
                     f"We are passionate about neighborhood hospitality and glad your {target_word} showed that.",
                     f"Thank you for sharing such warm words about your recent {target_word} with our staff.",
@@ -1066,7 +1060,7 @@ class MockLLMProvider(LLMProvider):
         self,
         review: str,
         reply: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> CriticResult:
         """Deterministic heuristic critique evaluation."""
         ctx = context or {}
@@ -1089,8 +1083,8 @@ class GeminiProvider(LLMProvider):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model: Optional[str] = None,
+        api_key: str | None = None,
+        model: str | None = None,
     ):
         self.api_key = api_key or os.getenv("GEMINI_API_KEY")
         if not self.api_key:
@@ -1108,11 +1102,11 @@ class GeminiProvider(LLMProvider):
         prompt: str,
         temperature: float = 0.7,
         json_mode: bool = False,
-        system_instruction: Optional[str] = None,
+        system_instruction: str | None = None,
         max_output_tokens: int = 2048,
     ) -> str:
         url = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
                 "temperature": temperature,
@@ -1130,14 +1124,14 @@ class GeminiProvider(LLMProvider):
                 logger.error("Gemini API error %d: %s", resp.status_code, resp.text)
                 raise RuntimeError(f"Gemini API error: {resp.status_code} - {resp.text}")
             data = resp.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+            return str(data["candidates"][0]["content"]["parts"][0]["text"])
 
     def classify(
         self,
         text: str,
         rating: int = 5,
         reviewer_name: str = "",
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> ClassificationResult:
         """Classify customer review into structured Stage 1 schema using Gemini."""
         ctx = context or {}
@@ -1187,15 +1181,15 @@ class GeminiProvider(LLMProvider):
     def generate(
         self,
         prompt: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> str:
         """Generate tailored review reply respecting voice tone and constraints using Gemini."""
         ctx = context or {}
         review_raw = ctx.get("review_text") if ctx.get("review_text") is not None else (prompt or "")
-        display_review = review_raw.strip() or "(Customer left a star rating with no written comment.)"
+        display_review = str(review_raw or "").strip() or "(Customer left a star rating with no written comment.)"
         wrapped_review = self._wrap_user_text(display_review)
 
-        structure_plan: Optional[StructurePlan] = ctx.get("structure_plan")
+        structure_plan: StructurePlan | None = ctx.get("structure_plan")
         opener_dir = (
             f"Start naturally following style '{structure_plan.opener_style}' inspired by: '{structure_plan.opener_text}' (adapt wording naturally to the business industry)."
             if structure_plan
@@ -1204,8 +1198,8 @@ class GeminiProvider(LLMProvider):
         classification_obj = ctx.get("classification")
         cls_json = (
             classification_obj.model_dump()
-            if hasattr(classification_obj, "model_dump")
-            else classification_obj or {}
+            if isinstance(classification_obj, ClassificationResult)
+            else (classification_obj or {})
         )
         kb_items = ctx.get("knowledge_base") or []
         custom_banned = ctx.get("banned_phrases") or []
@@ -1229,7 +1223,7 @@ class GeminiProvider(LLMProvider):
             sign_off_text=ctx.get("sign_off_phrase", ""),
         )
 
-        extra_rules: List[str] = []
+        extra_rules: list[str] = []
         if ctx.get("case_instructions"):
             extra_rules.append(str(ctx["case_instructions"]))
         if custom_banned:
@@ -1271,7 +1265,7 @@ class GeminiProvider(LLMProvider):
         self,
         review: str,
         reply: str,
-        context: Optional[Dict[str, Any]] = None,
+        context: dict[str, Any] | None = None,
     ) -> CriticResult:
         """Audit draft reply for human-likeness, specificity, and safety using Gemini + deterministic guardrails."""
         ctx = context or {}
@@ -1336,11 +1330,11 @@ class GeminiProvider(LLMProvider):
 # Provider Factory
 # ==============================================================================
 
-def get_llm_provider(provider_type: Optional[str] = None) -> LLMProvider:
+def get_llm_provider(provider_type: str | None = None) -> LLMProvider:
     """
     Factory function returning GeminiProvider, AnthropicClaudeProvider, or MockLLMProvider.
     """
-    selected = (provider_type or os.getenv("REPLYPILOT_LLM_PROVIDER", "")).lower()
+    selected = (provider_type or os.getenv("REPLYPILOT_LLM_PROVIDER") or "").lower()
 
     if selected == "mock":
         return MockLLMProvider()

@@ -6,28 +6,28 @@ import logging
 import os
 import secrets
 import time
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Union
 import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import httpx
-from sqlalchemy.orm import Session
-
 from replypilot_google.client_interface import (
-    IGoogleBusinessProfileClient,
     GoogleAPIError,
     GoogleAuthError,
     GoogleNotFoundError,
     GoogleRateLimitError,
+    IGoogleBusinessProfileClient,
 )
 from replypilot_google.mock_client import MockGoogleBusinessProfileClient
+from sqlalchemy.orm import Session
 from src.core.config import settings
-from src.core.security import encrypt_token, decrypt_token
+from src.core.security import decrypt_token, encrypt_token
 from src.models.google_connection import GoogleConnection
 from src.models.location import Location
 from src.models.tenant import Tenant
@@ -35,7 +35,7 @@ from src.models.tenant import Tenant
 logger = logging.getLogger(__name__)
 
 # Shared mock client instance for in-memory state preservation across requests in test/dev
-_mock_client_instance: Optional[MockGoogleBusinessProfileClient] = None
+_mock_client_instance: MockGoogleBusinessProfileClient | None = None
 
 
 class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
@@ -54,9 +54,9 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
 
     def __init__(
         self,
-        client_id: Optional[str] = None,
-        client_secret: Optional[str] = None,
-        http_client: Optional[httpx.Client] = None,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        http_client: httpx.Client | None = None,
     ):
         self.client_id = client_id or settings.GOOGLE_CLIENT_ID or ""
         self.client_secret = client_secret or settings.GOOGLE_CLIENT_SECRET or ""
@@ -75,7 +75,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         req = httpx.Request("GET", self.OAUTH_AUTH_URL, params=params)
         return str(req.url)
 
-    def exchange_code(self, code: str, redirect_uri: str) -> Dict[str, Any]:
+    def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
         data = {
             "code": code,
             "client_id": self.client_id,
@@ -86,9 +86,9 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         resp = self._http.post(self.OAUTH_TOKEN_URL, data=data)
         if resp.status_code != 200:
             raise GoogleAuthError(f"OAuth code exchange failed: {resp.text}")
-        return resp.json()
+        return cast(dict[str, Any], resp.json())
 
-    def refresh_token(self, refresh_token: str) -> Dict[str, Any]:
+    def refresh_token(self, refresh_token: str) -> dict[str, Any]:
         data = {
             "refresh_token": refresh_token,
             "client_id": self.client_id,
@@ -98,15 +98,15 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         resp = self._http.post(self.OAUTH_TOKEN_URL, data=data)
         if resp.status_code != 200:
             raise GoogleAuthError(f"OAuth token refresh failed: {resp.text}")
-        return resp.json()
+        return cast(dict[str, Any], resp.json())
 
-    def _headers(self, access_token: str) -> Dict[str, str]:
+    def _headers(self, access_token: str) -> dict[str, str]:
         return {
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
         }
 
-    def _handle_response(self, resp: httpx.Response) -> Dict[str, Any]:
+    def _handle_response(self, resp: httpx.Response) -> dict[str, Any]:
         if resp.status_code >= 400:
             logger.warning("GBP API HTTP %d response: %s", resp.status_code, resp.text)
         if resp.status_code == 401:
@@ -118,24 +118,24 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
             raise GoogleNotFoundError(f"Resource not found: {resp.text}")
         if resp.status_code >= 400:
             raise GoogleAPIError(f"GBP API Error ({resp.status_code}): {resp.text}", status_code=resp.status_code)
-        return resp.json() if resp.content else {}
+        return cast(dict[str, Any], resp.json()) if resp.content else {}
 
-    def list_accounts(self, access_token: str) -> List[Dict[str, Any]]:
+    def list_accounts(self, access_token: str) -> list[dict[str, Any]]:
         url = f"{self.GBP_ACCOUNTS_BASE}/accounts"
         resp = self._http.get(url, headers=self._headers(access_token))
         data = self._handle_response(resp)
-        return data.get("accounts", [])
+        return cast(list[dict[str, Any]], data.get("accounts", []))
 
     def list_locations(
         self,
         access_token: str,
         account_id: str,
         page_size: int = 100,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         url = f"{self.GBP_API_BASE}/{acc}/locations"
-        params: Dict[str, Any] = {
+        params: dict[str, Any] = {
             "pageSize": page_size,
             "readMask": "name,title,storeCode,storefrontAddress,phoneNumbers,websiteUri",
         }
@@ -150,12 +150,12 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         account_id: str,
         location_id: str,
         page_size: int = 50,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         loc = location_id if location_id.startswith("locations/") else f"locations/{location_id}"
         url = f"{self.GBP_REVIEWS_BASE}/{acc}/{loc}/reviews"
-        params: Dict[str, Any] = {"pageSize": page_size}
+        params: dict[str, Any] = {"pageSize": page_size}
         if page_token:
             params["pageToken"] = page_token
         resp = self._http.get(url, headers=self._headers(access_token), params=params)
@@ -167,7 +167,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         account_id: str,
         location_id: str,
         review_id: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         loc = location_id if location_id.startswith("locations/") else f"locations/{location_id}"
         url = f"{self.GBP_REVIEWS_BASE}/{acc}/{loc}/reviews/{review_id}"
@@ -181,7 +181,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         location_id: str,
         review_id: str,
         reply_text: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         loc = location_id if location_id.startswith("locations/") else f"locations/{location_id}"
         url = f"{self.GBP_REVIEWS_BASE}/{acc}/{loc}/reviews/{review_id}/reply"
@@ -210,7 +210,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         access_token: str,
         account_id: str,
         topic_name: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
         url = f"{self.GBP_NOTIFICATIONS_BASE}/{acc}/notificationSetting"
         payload = {
@@ -222,7 +222,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         return self._handle_response(resp)
 
 
-def get_google_client(provider: Optional[str] = None) -> IGoogleBusinessProfileClient:
+def get_google_client(provider: str | None = None) -> IGoogleBusinessProfileClient:
     """
     Factory function providing IGoogleBusinessProfileClient.
     Supports GOOGLE_PROVIDER=live|mock seamlessly via environment or parameter.
@@ -260,8 +260,8 @@ def _generate_state_signature(payload_bytes: bytes) -> str:
 
 
 def encode_oauth_state(
-    tenant_id: Union[uuid.UUID, str],
-    agency_id: Optional[Union[uuid.UUID, str]] = None,
+    tenant_id: uuid.UUID | str,
+    agency_id: uuid.UUID | str | None = None,
     expires_in_seconds: int = 600,
 ) -> str:
     """
@@ -285,7 +285,7 @@ def encode_oauth_state(
     return base64.urlsafe_b64encode(json.dumps(container).encode("utf-8")).decode("utf-8")
 
 
-def decode_oauth_state(state: str) -> Dict[str, Any]:
+def decode_oauth_state(state: str) -> dict[str, Any]:
     """
     Decode and validate OAuth state parameter:
     - Enforces CSRF defense via cryptographic nonce
@@ -326,15 +326,15 @@ def decode_oauth_state(state: str) -> Dict[str, Any]:
 class GoogleService:
     """Service layer orchestrating Google Business Profile OAuth, connection, and sync."""
 
-    def __init__(self, client: Optional[IGoogleBusinessProfileClient] = None):
+    def __init__(self, client: IGoogleBusinessProfileClient | None = None):
         self.client = client or get_google_client()
 
     def generate_connect_url(
         self,
-        tenant_id: Union[uuid.UUID, str],
-        agency_id: Optional[Union[uuid.UUID, str]] = None,
-        redirect_uri: Optional[str] = None,
-    ) -> Dict[str, str]:
+        tenant_id: uuid.UUID | str,
+        agency_id: uuid.UUID | str | None = None,
+        redirect_uri: str | None = None,
+    ) -> dict[str, str]:
         """
         Generate Google OAuth 2.0 authorization URL with state parameter
         encoding tenant_id and agency_id.
@@ -352,8 +352,8 @@ class GoogleService:
         code: str,
         state: str,
         db: Session,
-        redirect_uri: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        redirect_uri: str | None = None,
+    ) -> dict[str, Any]:
         """
         Handle Google OAuth 2.0 callback:
         - Decodes state to retrieve tenant_id and agency_id
@@ -384,7 +384,7 @@ class GoogleService:
         encrypted_access = encrypt_token(access_token)
         encrypted_refresh = encrypt_token(refresh_token) if refresh_token else ""
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expires_at = now + timedelta(seconds=expires_in)
 
         # Discover accounts with resilient fallback if GBP API quota is 0 QPM (pending Google access approval)
@@ -398,8 +398,8 @@ class GoogleService:
             logger.info("Using default account context for tenant %s", tenant_uuid)
             accounts = [{"name": "accounts/idm-smart-tech", "accountName": "IDM Smart Tech"}]
 
-        created_connections: List[GoogleConnection] = []
-        discovered_locations: List[Location] = []
+        created_connections: list[GoogleConnection] = []
+        discovered_locations: list[Location] = []
 
         for acc in accounts:
             acc_id = acc.get("name", "accounts/default")
@@ -594,10 +594,10 @@ class GoogleService:
         Retrieve valid Google access token for a GoogleConnection,
         refreshing automatically using decrypted refresh token if expired.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expires_at = connection.expires_at
         if expires_at is not None and expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
+            expires_at = expires_at.replace(tzinfo=UTC)
 
         if expires_at and expires_at > now + timedelta(minutes=2):
             return decrypt_token(connection.encrypted_access_token)
@@ -618,4 +618,4 @@ class GoogleService:
         db.add(connection)
         db.commit()
 
-        return new_access
+        return str(new_access)

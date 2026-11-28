@@ -1,24 +1,21 @@
 """Comprehensive pipeline and unit tests for ReplyPilot AI Engine."""
 
 import json
-import pytest
+
 from replypilot_ai.case_matrix import (
     CASE_MATRIX,
     CaseCode,
-    get_case_prompt_instructions,
     resolve_case,
 )
 from replypilot_ai.cold_start import generate_cold_start_samples
 from replypilot_ai.humanizer.banned_phrases import (
     CANONICAL_BANNED_PHRASES,
-    count_emojis,
     validate_banned_phrases,
 )
 from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
 from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
-from replypilot_ai.humanizer.similarity_gate import SimilarityGate, compute_text_cosine_similarity
+from replypilot_ai.humanizer.similarity_gate import SimilarityGate
 from replypilot_ai.humanizer.structure_randomizer import (
-    OPENER_STYLES,
     normalize_opener_prefix,
     sample_structure_plan,
 )
@@ -35,11 +32,8 @@ from replypilot_ai.provider import (
     get_llm_provider,
 )
 from replypilot_ai.schemas import (
-    ClassificationResult,
-    create_fallback_classification,
     parse_and_validate_classification,
 )
-
 
 # ==============================================================================
 # 1. Provider & Factory Tests
@@ -417,7 +411,7 @@ def test_end_to_end_human_likeness_pipeline():
     )
     assert res_hazard.success is False
     assert res_hazard.routed_to_hold is True
-    assert "safety policy" in res_hazard.hold_reason
+    assert res_hazard.hold_reason is not None and "safety policy" in res_hazard.hold_reason
 
 
 # ==============================================================================

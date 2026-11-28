@@ -1,13 +1,14 @@
-from typing import Any, Generic, List, Optional, Type, TypeVar, Union
 import uuid
-from sqlalchemy import select, update, delete
+from typing import Any, Generic, TypeVar, cast
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from src.core.database import Base
 from src.core.tenant import (
+    TenantAccessDeniedError,
     TenantScopedMixin,
     get_current_tenant_id,
     require_current_tenant_id,
-    TenantAccessDeniedError,
 )
 
 ModelType = TypeVar("ModelType", bound=Base)
@@ -18,24 +19,24 @@ class BaseRepository(Generic[ModelType]):
     Guarantees queries and mutations on tenant-scoped models respect active tenant context.
     """
 
-    def __init__(self, model: Type[ModelType]):
+    def __init__(self, model: type[ModelType]):
         self.model = model
         self.is_tenant_scoped = issubclass(model, TenantScopedMixin)
 
     def _apply_tenant_filter(self, query: Any, system_bypass: bool = False) -> Any:
         if self.is_tenant_scoped and not system_bypass:
             tenant_id = require_current_tenant_id()
-            query = query.where(getattr(self.model, "tenant_id") == tenant_id)
+            query = query.where(cast(Any, self.model).tenant_id == tenant_id)
         return query
 
     def get(
         self,
         db: Session,
-        id: Union[uuid.UUID, str],
+        id: uuid.UUID | str,
         system_bypass: bool = False,
-    ) -> Optional[ModelType]:
+    ) -> ModelType | None:
         parsed_id = uuid.UUID(str(id)) if isinstance(id, str) else id
-        stmt = select(self.model).where(getattr(self.model, "id") == parsed_id)
+        stmt = select(self.model).where(cast(Any, self.model).id == parsed_id)
         stmt = self._apply_tenant_filter(stmt, system_bypass=system_bypass)
         return db.execute(stmt).scalars().first()
 
@@ -45,7 +46,7 @@ class BaseRepository(Generic[ModelType]):
         skip: int = 0,
         limit: int = 100,
         system_bypass: bool = False,
-    ) -> List[ModelType]:
+    ) -> list[ModelType]:
         stmt = select(self.model).offset(skip).limit(limit)
         stmt = self._apply_tenant_filter(stmt, system_bypass=system_bypass)
         return list(db.execute(stmt).scalars().all())
@@ -69,7 +70,7 @@ class BaseRepository(Generic[ModelType]):
         else:
             db_obj = obj_in
             if self.is_tenant_scoped and getattr(db_obj, "tenant_id", None) is None:
-                setattr(db_obj, "tenant_id", require_current_tenant_id())
+                cast(Any, db_obj).tenant_id = require_current_tenant_id()
 
         db.add(db_obj)
         db.commit()
@@ -100,7 +101,7 @@ class BaseRepository(Generic[ModelType]):
     def delete(
         self,
         db: Session,
-        id: Union[uuid.UUID, str],
+        id: uuid.UUID | str,
         system_bypass: bool = False,
     ) -> bool:
         db_obj = self.get(db, id=id, system_bypass=system_bypass)

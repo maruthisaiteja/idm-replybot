@@ -1,34 +1,35 @@
-from datetime import datetime, timezone
-import uuid
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 from src.core.database import Base
 from src.models import (
     Agency,
-    User,
-    UserRole,
-    Tenant,
-    GoogleConnection,
-    Location,
-    Review,
-    ReviewStatus,
-    Classification,
-    Sentiment,
-    Urgency,
-    Reply,
-    ReplyStatus,
-    VoiceProfile,
-    VoiceSample,
-    EditPair,
+    AuditLog,
     BannedPhrase,
     BannedPhraseMatchType,
-    KnowledgeBaseEntry,
-    AuditLog,
+    Classification,
+    EditPair,
+    EmojiPolicy,
+    GoogleConnection,
     Job,
     JobStatus,
-    EmojiPolicy,
+    KnowledgeBaseEntry,
+    Location,
+    Reply,
+    ReplyStatus,
+    Review,
+    ReviewStatus,
+    Sentiment,
+    Tenant,
+    Urgency,
+    User,
+    UserRole,
+    VoiceProfile,
+    VoiceSample,
 )
+
 
 @pytest.fixture
 def session():
@@ -102,7 +103,7 @@ def test_full_domain_models_creation(session: Session):
     assert loc.google_connection.account_email == "owner@lakesidecafe.com"
 
     # 6. Review
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     review = Review(
         tenant_id=tenant.id,
         location_id=loc.id,
@@ -129,6 +130,7 @@ def test_full_domain_models_creation(session: Session):
     )
     session.add(classification)
     session.commit()
+    assert review.classification is not None
     assert review.classification.sentiment == Sentiment.POSITIVE
 
     # 8. Reply
@@ -218,6 +220,7 @@ def test_full_domain_models_creation(session: Session):
     )
     session.add(audit)
     session.commit()
+    assert audit.user is not None
     assert audit.user.full_name == "Alice Admin"
 
     # 14. Job

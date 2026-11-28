@@ -1,17 +1,18 @@
 import math
 import re
-from typing import List, Sequence, Tuple
+from collections.abc import Sequence
+
 from replypilot_ai.schemas import SimilarityCheckResult
 
 COSINE_SIMILARITY_THRESHOLD = 0.86
 JACCARD_3GRAM_THRESHOLD = 0.35
 PREFIX_WORD_COUNT = 4
 
-def tokenize_words(text: str) -> List[str]:
+def tokenize_words(text: str) -> list[str]:
     """Extract lowercase alphanumeric word tokens."""
     return re.findall(r"\b\w+\b", text.lower())
 
-def extract_ngrams(tokens: List[str], n: int = 3) -> set[Tuple[str, ...]]:
+def extract_ngrams(tokens: list[str], n: int = 3) -> set[tuple[str, ...]]:
     """Extract character or word n-grams."""
     if len(tokens) < n:
         return {tuple(tokens)} if tokens else set()
@@ -21,15 +22,15 @@ def calculate_jaccard_similarity(text_a: str, text_b: str, n: int = 3) -> float:
     """Compute n-gram Jaccard similarity between two texts."""
     tokens_a = tokenize_words(text_a)
     tokens_b = tokenize_words(text_b)
-    
+
     ngrams_a = extract_ngrams(tokens_a, n)
     ngrams_b = extract_ngrams(tokens_b, n)
-    
+
     if not ngrams_a and not ngrams_b:
         return 1.0
     if not ngrams_a or not ngrams_b:
         return 0.0
-        
+
     intersection = len(ngrams_a & ngrams_b)
     union = len(ngrams_a | ngrams_b)
     return intersection / union if union > 0 else 0.0
@@ -38,7 +39,7 @@ def has_identical_prefix(text_a: str, text_b: str, word_count: int = PREFIX_WORD
     """Check if both texts start with the exact same first N words."""
     words_a = tokenize_words(text_a)[:word_count]
     words_b = tokenize_words(text_b)[:word_count]
-    
+
     if len(words_a) < word_count or len(words_b) < word_count:
         return False
     return words_a == words_b
@@ -47,7 +48,7 @@ def calculate_cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) 
     """Compute cosine similarity between two float vectors in pure Python."""
     if not vec_a or not vec_b or len(vec_a) != len(vec_b):
         return 0.0
-    dot_product = sum(a * b for a, b in zip(vec_a, vec_b))
+    dot_product = sum(a * b for a, b in zip(vec_a, vec_b, strict=False))
     norm_a = math.sqrt(sum(a * a for a in vec_a))
     norm_b = math.sqrt(sum(b * b for b in vec_b))
     if norm_a == 0.0 or norm_b == 0.0:
@@ -56,9 +57,9 @@ def calculate_cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) 
 
 def evaluate_reply_similarity(
     candidate_text: str,
-    past_replies_text: List[str],
+    past_replies_text: list[str],
     candidate_embedding: Sequence[float] | None = None,
-    past_embeddings: List[Sequence[float]] | None = None,
+    past_embeddings: list[Sequence[float]] | None = None,
 ) -> SimilarityCheckResult:
     """
     Check if candidate reply violates novelty rules against past replies:

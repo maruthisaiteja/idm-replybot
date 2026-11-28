@@ -29,13 +29,13 @@ Phase 6 Hardening:
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 import logging
 import os
-from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional
 import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
 
 # ------------------------------------------------------------------------------
 # Module Path Resolution
@@ -68,30 +68,29 @@ logger = logging.getLogger("replypilot.seed")
 # ------------------------------------------------------------------------------
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-
-from src.core.database import Base
 from src.core.auth import UserRole
-from src.core.security import hash_password, encrypt_token
+from src.core.database import Base
+from src.core.security import encrypt_token, hash_password
 from src.models.agency import Agency
-from src.models.user import User
-from src.models.tenant import Tenant
-from src.models.google_connection import GoogleConnection
-from src.models.location import Location
-from src.models.review import Review
-from src.models.classification import Classification
-from src.models.reply import Reply
-from src.models.voice import VoiceProfile, VoiceSample
-from src.models.edit_pair import EditPair
 from src.models.banned_phrase import BannedPhrase
+from src.models.classification import Classification
+from src.models.edit_pair import EditPair
+from src.models.google_connection import GoogleConnection
 from src.models.knowledge_base import KnowledgeBaseEntry
+from src.models.location import Location
+from src.models.reply import Reply
+from src.models.review import Review
+from src.models.tenant import Tenant
 from src.models.types import (
-    ReviewStatus,
+    BannedPhraseMatchType,
+    EmojiPolicy,
     ReplyStatus,
+    ReviewStatus,
     Sentiment,
     Urgency,
-    EmojiPolicy,
-    BannedPhraseMatchType,
 )
+from src.models.user import User
+from src.models.voice import VoiceProfile, VoiceSample
 
 # ------------------------------------------------------------------------------
 # Deterministic UUID Identifiers for Idempotency
@@ -134,7 +133,7 @@ async def upsert_record(
     session: AsyncSession,
     model_cls: Any,
     record_id: uuid.UUID,
-    data: Dict[str, Any],
+    data: dict[str, Any],
 ) -> Any:
     """Idempotently fetch or create an ORM record by ID."""
     stmt = select(model_cls).where(model_cls.id == record_id).execution_options(skip_tenant_filter=True)
@@ -157,7 +156,7 @@ async def upsert_record(
 async def seed_agency_and_users(session: AsyncSession) -> None:
     """Seed top-level agency and administrative accounts."""
     logger.info("Seeding Agency and User accounts...")
-    
+
     await upsert_record(
         session,
         Agency,
@@ -828,7 +827,7 @@ async def seed_knowledge_bases(session: AsyncSession) -> None:
 # ------------------------------------------------------------------------------
 # 40 Realistic Mock Reviews & Case Matrix Fixtures (C1 through C14)
 # ------------------------------------------------------------------------------
-RAW_MOCK_REVIEWS: List[Dict[str, Any]] = [
+RAW_MOCK_REVIEWS: list[dict[str, Any]] = [
     # --------------------------------------------------------------------------
     # TENANT 1: Apex Dental Care (Reviews 1 to 22)
     # --------------------------------------------------------------------------
@@ -1599,7 +1598,7 @@ RAW_MOCK_REVIEWS: List[Dict[str, Any]] = [
 async def seed_reviews_and_replies(session: AsyncSession) -> None:
     """Seed 40 realistic mock reviews, classifications, and replies covering C1-C14."""
     logger.info("Seeding 40 Reviews, AI Classifications, and Reply records...")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     for item in RAW_MOCK_REVIEWS:
         rev_id = deterministic_uuid("review", item["id"])
@@ -1752,7 +1751,7 @@ async def seed_edit_pairs(session: AsyncSession) -> None:
 # ------------------------------------------------------------------------------
 # Main Database Seeding Controller
 # ------------------------------------------------------------------------------
-async def seed_database(target_url: Optional[str] = None) -> bool:
+async def seed_database(target_url: str | None = None) -> bool:
     """Execute complete database seeding with schema creation and verification."""
     db_url = target_url or os.getenv(
         "DATABASE_URL",

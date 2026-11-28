@@ -1,9 +1,5 @@
-from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, List, Optional, Union
-import uuid
-
-from sqlalchemy.orm import Session
+from typing import Any, Literal, cast
 
 from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
 from replypilot_ai.provider import get_llm_provider
@@ -11,6 +7,7 @@ from replypilot_ai.schemas import (
     ClassificationResult,
     create_fallback_classification,
 )
+from sqlalchemy.orm import Session
 from src.models.audit_log import AuditLog
 from src.models.banned_phrase import BannedPhrase
 from src.models.classification import Classification
@@ -55,8 +52,8 @@ class PipelineOrchestrator:
 
     def __init__(
         self,
-        scheduler: Optional[SchedulerService] = None,
-        notifications: Optional[NotificationDispatcher] = None,
+        scheduler: SchedulerService | None = None,
+        notifications: NotificationDispatcher | None = None,
     ) -> None:
         self.scheduler = scheduler or get_scheduler_service()
         self.notifications = notifications or get_notification_dispatcher()
@@ -65,8 +62,8 @@ class PipelineOrchestrator:
         self,
         review: Review,
         db: Session,
-        llm_provider: Optional[Any] = None,
-    ) -> Dict[str, Any]:
+        llm_provider: Any | None = None,
+    ) -> dict[str, Any]:
         """
         Execute full end-to-end processing pipeline for an ingested review:
         1. Ignore if already replied on Google.
@@ -133,10 +130,10 @@ class PipelineOrchestrator:
             ai_class_result = ClassificationResult(
                 rating_band="1-2" if review.star_rating <= 2 else ("3" if review.star_rating == 3 else ("4" if review.star_rating == 4 else "5")),
                 has_text=bool(review.comment),
-                sentiment="negative" if classification_obj.sentiment == Sentiment.NEGATIVE else ("neutral" if classification_obj.sentiment == Sentiment.NEUTRAL else "positive"),
-                topics=classification_obj.topics or [],
-                language=classification_obj.language or "en",
-                risk_flag=classification_obj.risk_flag or "none",
+                sentiment="negative" if classification_obj.sentiment == Sentiment.NEGATIVE else ("mixed" if classification_obj.sentiment == Sentiment.NEUTRAL else "positive"),
+                topics=cast(list[Literal["speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"]], classification_obj.topics or []),
+                language=cast(Literal["en", "hi", "te", "hinglish", "tenglish", "other"], classification_obj.language or "en"),
+                risk_flag=cast(Literal["none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"], classification_obj.risk_flag or "none"),
             )
 
         # Step 3: Critical review notification (1-2 stars)
@@ -147,7 +144,7 @@ class PipelineOrchestrator:
             )
 
         # Step 4: Gating / Hold Queue check
-        hold_reason: Optional[str] = None
+        hold_reason: str | None = None
         if classification_obj.risk_flag != "none":
             hold_reason = f"Safety risk flag detected: '{classification_obj.risk_flag}'"
         elif mode == "approve_all":
@@ -237,7 +234,7 @@ class PipelineOrchestrator:
                 db.query(BannedPhrase)
                 .filter(
                     BannedPhrase.tenant_id == review.tenant_id,
-                    BannedPhrase.is_active == True,
+                    BannedPhrase.is_active.is_(True),
                 )
                 .all()
             )
@@ -251,7 +248,7 @@ class PipelineOrchestrator:
             .filter(
                 VoiceProfile.tenant_id == review.tenant_id,
                 VoiceProfile.location_id == review.location_id,
-                VoiceProfile.is_active == True,
+                VoiceProfile.is_active.is_(True),
             )
             .first()
         ) or (
@@ -259,7 +256,7 @@ class PipelineOrchestrator:
             .filter(
                 VoiceProfile.tenant_id == review.tenant_id,
                 VoiceProfile.location_id.is_(None),
-                VoiceProfile.is_active == True,
+                VoiceProfile.is_active.is_(True),
             )
             .first()
         )
@@ -275,7 +272,7 @@ class PipelineOrchestrator:
                 db.query(KnowledgeBaseEntry)
                 .filter(
                     KnowledgeBaseEntry.tenant_id == review.tenant_id,
-                    KnowledgeBaseEntry.is_active == True,
+                    KnowledgeBaseEntry.is_active.is_(True),
                 )
                 .all()
             )
@@ -328,6 +325,8 @@ class PipelineOrchestrator:
 
         # Step 6: Timing Scheduler Calculation
         location = review.location
+        if not tenant or not location:
+            raise ValueError(f"Missing tenant or location for review {review.id}")
         scheduled_for = self.scheduler.calculate_scheduled_time(
             db=db,
             tenant=tenant,

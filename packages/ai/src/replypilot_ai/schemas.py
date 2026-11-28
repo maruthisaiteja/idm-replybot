@@ -3,9 +3,11 @@
 import json
 import logging
 import re
-from enum import Enum
-from typing import Any, Callable, List, Literal, Optional
-from pydantic import BaseModel, Field, field_validator
+from collections.abc import Callable
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +32,14 @@ class ClassificationResult(BaseModel):
     language: LanguageCode = "en"
     script: ScriptType = "latin"
     sentiment: SentimentType = "positive"
-    topics: List[TopicType] = Field(default_factory=list)
-    mentioned_staff: List[str] = Field(default_factory=list)
+    topics: list[TopicType] = Field(default_factory=list)
+    mentioned_staff: list[str] = Field(default_factory=list)
     has_question: bool = False
-    question_text: Optional[str] = None
+    question_text: str | None = None
     repeat_customer_signal: bool = False
     emoji_used: bool = False
     tone: ToneType = "neutral"
-    specific_details: List[str] = Field(default_factory=list)
+    specific_details: list[str] = Field(default_factory=list)
     risk_flag: RiskFlag = "none"
     reply_mode: ReplyMode = "warm_detail"
 
@@ -91,7 +93,7 @@ def clean_json_string(text: str) -> str:
 
 def parse_and_validate_classification(
     raw_response: str,
-    retry_callback: Optional[Callable[[str], str]] = None,
+    retry_callback: Callable[[str], str] | None = None,
 ) -> ClassificationResult:
     """
     Parse and validate raw LLM JSON response.
@@ -128,9 +130,9 @@ class CriticResult(BaseModel):
     score_safe: int = Field(ge=1, le=10, description="Safe and brand compliant")
     overall_score: float = Field(ge=1.0, le=10.0)
     passed: bool
-    banned_phrases_violated: List[str] = Field(default_factory=list)
+    banned_phrases_violated: list[str] = Field(default_factory=list)
     critique: str = ""
-    rewrite_suggestions: List[str] = Field(default_factory=list)
+    rewrite_suggestions: list[str] = Field(default_factory=list)
 
 
 class StructurePlan(BaseModel):
@@ -144,7 +146,7 @@ class StructurePlan(BaseModel):
         "detail_led",
         "question_led",
     ]
-    opener_text: Optional[str] = None
+    opener_text: str | None = None
     length_target: Literal["concise", "balanced", "detailed"] = "balanced"
     sign_off_choice: Literal["none", "first_name_only", "team_name", "warm_signoff"] = "none"
     emoji_policy: Literal["none", "minimal"] = "none"
@@ -167,13 +169,13 @@ class ColdStartSample(BaseModel):
 # Backward Compatibility Schemas
 # ==============================================================================
 
-class SentimentEnum(str, Enum):
+class SentimentEnum(StrEnum):
     POSITIVE = "positive"
     NEUTRAL = "neutral"
     NEGATIVE = "negative"
 
 
-class UrgencyEnum(str, Enum):
+class UrgencyEnum(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -187,19 +189,19 @@ class GenerationContext(BaseModel):
     business_name: str
     reviewer_name: str
     star_rating: int
-    review_text: Optional[str] = None
+    review_text: str | None = None
     brand_tone: str = "warm, authentic, professional"
     emoji_policy: str = "minimal"
-    sign_off_phrase: Optional[str] = None
-    knowledge_base_facts: List[str] = Field(default_factory=list)
-    banned_phrases: List[str] = Field(default_factory=list)
-    few_shot_examples: List[dict] = Field(default_factory=list)
+    sign_off_phrase: str | None = None
+    knowledge_base_facts: list[str] = Field(default_factory=list)
+    banned_phrases: list[str] = Field(default_factory=list)
+    few_shot_examples: list[dict] = Field(default_factory=list)
 
 
 class ReplyCandidate(BaseModel):
     reply_text: str
     attempt_number: int = 1
-    reasoning: Optional[str] = None
+    reasoning: str | None = None
 
 
 class CriticEvaluation(BaseModel):
@@ -207,7 +209,7 @@ class CriticEvaluation(BaseModel):
     score: float = Field(ge=0.0, le=10.0, default=8.0)
     feedback: str = ""
     violates_banned_phrase: bool = False
-    detected_banned_phrases: List[str] = Field(default_factory=list)
+    detected_banned_phrases: list[str] = Field(default_factory=list)
     hallucination_detected: bool = False
     sound_robotic: bool = False
 
@@ -217,5 +219,5 @@ class SimilarityCheckResult(BaseModel):
     max_cosine_similarity: float = 0.0
     max_jaccard_similarity: float = 0.0
     exact_prefix_match: bool = False
-    conflicting_reply_id: Optional[str] = None
+    conflicting_reply_id: str | None = None
     details: str = ""

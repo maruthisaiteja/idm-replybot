@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, List, Optional, Union
 import uuid
+from datetime import UTC, datetime
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -12,21 +12,21 @@ class MockNotificationRecorder:
     """
 
     def __init__(self) -> None:
-        self.notifications: List[Dict[str, Any]] = []
+        self.notifications: list[dict[str, Any]] = []
 
-    def record(self, event_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def record(self, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         entry = {
             "id": str(uuid.uuid4()),
             "event_type": event_type,
             "payload": payload,
-            "dispatched_at": datetime.now(timezone.utc).isoformat(),
+            "dispatched_at": datetime.now(UTC).isoformat(),
         }
         self.notifications.append(entry)
         return entry
 
     def get_notifications(
-        self, event_type: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+        self, event_type: str | None = None
+    ) -> list[dict[str, Any]]:
         if event_type is None:
             return list(self.notifications)
         return [n for n in self.notifications if n["event_type"] == event_type]
@@ -34,13 +34,13 @@ class MockNotificationRecorder:
     def clear(self) -> None:
         self.notifications.clear()
 
-    def count(self, event_type: Optional[str] = None) -> int:
+    def count(self, event_type: str | None = None) -> int:
         return len(self.get_notifications(event_type))
 
 
-def mask_sensitive_data(payload: Dict[str, Any]) -> Dict[str, Any]:
+def mask_sensitive_data(payload: dict[str, Any]) -> dict[str, Any]:
     """Mask credentials, tokens, and full review PII in structured logs."""
-    masked: Dict[str, Any] = {}
+    masked: dict[str, Any] = {}
     sensitive_keys = {
         "token", "access_token", "refresh_token", "encrypted_access_token",
         "encrypted_refresh_token", "secret", "password", "api_key", "authorization"
@@ -70,11 +70,11 @@ class NotificationDispatcher:
     """
 
     def __init__(
-        self, recorder: Optional[MockNotificationRecorder] = None
+        self, recorder: MockNotificationRecorder | None = None
     ) -> None:
         self.recorder = recorder or MockNotificationRecorder()
 
-    def dispatch(self, event_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def dispatch(self, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Record and dispatch notification across configured channels."""
         logger.info("Dispatching notification [%s]: %s", event_type, mask_sensitive_data(payload))
         entry = self.recorder.record(event_type, payload)
@@ -85,9 +85,9 @@ class NotificationDispatcher:
         self,
         review: Any,
         reason: str,
-        classification: Optional[Any] = None,
-        tenant_id: Optional[Union[str, uuid.UUID]] = None,
-    ) -> Dict[str, Any]:
+        classification: Any | None = None,
+        tenant_id: str | uuid.UUID | None = None,
+    ) -> dict[str, Any]:
         """Triggered when a review is routed to Hold Queue for manual moderation."""
         tid = tenant_id or getattr(review, "tenant_id", None)
         payload = {
@@ -105,9 +105,9 @@ class NotificationDispatcher:
     def notify_critical_review(
         self,
         review: Any,
-        classification: Optional[Any] = None,
-        tenant_id: Optional[Union[str, uuid.UUID]] = None,
-    ) -> Dict[str, Any]:
+        classification: Any | None = None,
+        tenant_id: str | uuid.UUID | None = None,
+    ) -> dict[str, Any]:
         """Triggered when a critical 1-2 star review is received."""
         tid = tenant_id or getattr(review, "tenant_id", None)
         payload = {
@@ -124,10 +124,10 @@ class NotificationDispatcher:
 
     def notify_token_expired(
         self,
-        tenant_id: Union[str, uuid.UUID],
-        connection_id: Optional[Union[str, uuid.UUID]] = None,
+        tenant_id: str | uuid.UUID,
+        connection_id: str | uuid.UUID | None = None,
         reason: str = "Google OAuth token expired or revoked",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Triggered on OAuth token expiry or authentication failure."""
         payload = {
             "tenant_id": str(tenant_id),
@@ -138,11 +138,11 @@ class NotificationDispatcher:
 
     def notify_publish_failure(
         self,
-        reply_id: Union[str, uuid.UUID],
+        reply_id: str | uuid.UUID,
         error_message: str,
-        tenant_id: Optional[Union[str, uuid.UUID]] = None,
-        review_id: Optional[Union[str, uuid.UUID]] = None,
-    ) -> Dict[str, Any]:
+        tenant_id: str | uuid.UUID | None = None,
+        review_id: str | uuid.UUID | None = None,
+    ) -> dict[str, Any]:
         """Triggered when an automatic or manual publish fails."""
         payload = {
             "tenant_id": str(tenant_id) if tenant_id else None,
@@ -154,11 +154,11 @@ class NotificationDispatcher:
 
     def notify_quota_error(
         self,
-        location_id: Union[str, uuid.UUID],
+        location_id: str | uuid.UUID,
         error_message: str,
-        tenant_id: Optional[Union[str, uuid.UUID]] = None,
-        retry_after: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        tenant_id: str | uuid.UUID | None = None,
+        retry_after: int | None = None,
+    ) -> dict[str, Any]:
         """Triggered when GBP quota or rate limit (HTTP 429) is exceeded."""
         payload = {
             "tenant_id": str(tenant_id) if tenant_id else None,

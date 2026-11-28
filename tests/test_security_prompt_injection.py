@@ -16,18 +16,12 @@ Verifies:
 """
 
 import pytest
-
-from replypilot_ai.case_matrix import resolve_case
 from replypilot_ai.humanizer.critic import evaluate_critic_heuristics
 from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
-from replypilot_ai.provider import MockLLMProvider, get_llm_provider
-from replypilot_ai.schemas import ClassificationResult
+from replypilot_ai.provider import MockLLMProvider
 from replypilot_ai.security_guardrail import (
     audit_reply_security,
     detect_prompt_injection,
-    neutralize_legal_fault,
-    neutralize_monetary_promises,
-    neutralize_prompt_leakage,
     sanitize_reply,
     strip_unauthorized_contacts,
 )

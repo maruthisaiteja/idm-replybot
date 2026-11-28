@@ -1,18 +1,17 @@
 import logging
-from typing import Any, Dict, List, Optional
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
+from replypilot_google.client_interface import GoogleAPIError, GoogleAuthError, GoogleRateLimitError
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.core.tenant import get_current_tenant_id
 from src.models.location import Location
 from src.models.tenant import Tenant
 from src.services.google_service import get_google_client
 from src.services.ingestion_service import IngestionService
-from replypilot_google.client_interface import GoogleAuthError, GoogleRateLimitError, GoogleAPIError
 
 logger = logging.getLogger(__name__)
 
@@ -20,15 +19,15 @@ router = APIRouter(prefix="", tags=["Location Management"])
 
 
 class LocationUpdatePayload(BaseModel):
-    tenant_id: Optional[uuid.UUID] = None
-    is_active: Optional[bool] = None
-    sync_status: Optional[str] = None
-    name: Optional[str] = None
-    store_code: Optional[str] = None
-    timezone: Optional[str] = None
+    tenant_id: uuid.UUID | None = None
+    is_active: bool | None = None
+    sync_status: str | None = None
+    name: str | None = None
+    store_code: str | None = None
+    timezone: str | None = None
 
 
-def _format_location(loc: Location) -> Dict[str, Any]:
+def _format_location(loc: Location) -> dict[str, Any]:
     return {
         "id": str(loc.id),
         "tenant_id": str(loc.tenant_id),
@@ -49,7 +48,7 @@ def _format_location(loc: Location) -> Dict[str, Any]:
 
 @router.get("/locations")
 async def list_locations(
-    tenant_id: Optional[uuid.UUID] = Query(None, description="Optional tenant ID to filter locations"),
+    tenant_id: uuid.UUID | None = Query(None, description="Optional tenant ID to filter locations"),
     db: Session = Depends(get_sync_db),
 ):
     """
@@ -129,19 +128,19 @@ async def sync_location_reviews(
     try:
         return service.backfill_location(location_id=id, db=db, orchestrate_unreplied=orchestrate)
     except ValueError as val_err:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(val_err))
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(val_err)) from val_err
     except GoogleAuthError as auth_err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"message": str(auth_err), "reconnect_required": True},
-        )
+        ) from auth_err
     except GoogleRateLimitError as rate_err:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={"message": str(rate_err), "quota_zero_blocked": True},
-        )
+        ) from rate_err
     except GoogleAPIError as api_err:
         raise HTTPException(
             status_code=api_err.status_code if api_err.status_code >= 400 else 502,
             detail={"message": str(api_err), "api_error": True},
-        )
+        ) from api_err

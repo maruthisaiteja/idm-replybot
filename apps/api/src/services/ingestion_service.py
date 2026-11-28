@@ -1,21 +1,18 @@
-from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, List, Optional, Tuple, Union
 import uuid
-from sqlalchemy.orm import Session
+from datetime import UTC, datetime
+from typing import Any
 
 from replypilot_google.client_interface import IGoogleBusinessProfileClient
-from src.core.security import decrypt_token
+from sqlalchemy.orm import Session
 from src.models.google_connection import GoogleConnection
 from src.models.location import Location
 from src.models.review import Review
-from src.models.types import ReviewStatus, ReplyStatus
+from src.models.types import ReviewStatus
 from src.models.voice import VoiceProfile, VoiceSample
 from src.services.google_service import GoogleService, get_google_client
 from src.services.review_status_machine import (
-    ReviewStatusMachine,
     handle_customer_review_edit,
-    transition_review,
 )
 
 logger = logging.getLogger(__name__)
@@ -44,7 +41,7 @@ def parse_star_rating(raw_rating: Any) -> int:
     return 5
 
 
-def parse_iso_datetime(dt_str: Optional[str]) -> Optional[datetime]:
+def parse_iso_datetime(dt_str: str | None) -> datetime | None:
     """Parse ISO 8601 UTC timestamp string safely."""
     if not dt_str:
         return None
@@ -52,7 +49,7 @@ def parse_iso_datetime(dt_str: Optional[str]) -> Optional[datetime]:
         cleaned = dt_str.replace("Z", "+00:00")
         return datetime.fromisoformat(cleaned)
     except Exception:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
 
 class IngestionService:
@@ -64,8 +61,8 @@ class IngestionService:
 
     def __init__(
         self,
-        client: Optional[IGoogleBusinessProfileClient] = None,
-        google_service: Optional[GoogleService] = None,
+        client: IGoogleBusinessProfileClient | None = None,
+        google_service: GoogleService | None = None,
     ):
         self.client = client or get_google_client()
         self.google_service = google_service or GoogleService(self.client)
@@ -82,7 +79,7 @@ class IngestionService:
         location: Location,
         review: Review,
         reply_comment: str,
-    ) -> Optional[VoiceSample]:
+    ) -> VoiceSample | None:
         """
         Extract an existing owner reply discovered during backfill/sync and
         import it as a VoiceSample with source="google_existing".
@@ -157,11 +154,11 @@ class IngestionService:
         self,
         db: Session,
         location: Location,
-        review_data: Dict[str, Any],
+        review_data: dict[str, Any],
         is_backfill: bool = False,
-        event_type: Optional[str] = None,
+        event_type: str | None = None,
         orchestrate: bool = False,
-    ) -> Tuple[Review, str]:
+    ) -> tuple[Review, str]:
         """
         Idempotently ingest a single review into ReplyPilot:
         - Backfill with existing owner reply -> status = already_replied, voice sample extracted.
@@ -191,13 +188,13 @@ class IngestionService:
         comment = review_data.get("comment")
         is_starred_only = not comment or len(comment.strip()) == 0
 
-        created_at = parse_iso_datetime(review_data.get("createTime")) or datetime.now(timezone.utc)
+        created_at = parse_iso_datetime(review_data.get("createTime")) or datetime.now(UTC)
         updated_at = parse_iso_datetime(review_data.get("updateTime")) or created_at
 
         # Check for Google owner reply
         review_reply = review_data.get("reviewReply") or review_data.get("reply")
-        has_existing_reply = bool(review_reply and review_reply.get("comment"))
-        reply_comment = review_reply.get("comment") if has_existing_reply else None
+        has_existing_reply = isinstance(review_reply, dict) and bool(review_reply.get("comment"))
+        reply_comment = review_reply.get("comment") if isinstance(review_reply, dict) and has_existing_reply else None
 
         # Look up existing review in DB by (location_id, google_review_id)
         existing_review = (
@@ -257,13 +254,13 @@ class IngestionService:
             (existing_review.comment or "") != (comment or "")
             or existing_review.star_rating != star_rating
         )
-        
+
         existing_upd = existing_review.review_updated_at
         if existing_upd is not None and existing_upd.tzinfo is None:
-            existing_upd = existing_upd.replace(tzinfo=timezone.utc)
+            existing_upd = existing_upd.replace(tzinfo=UTC)
         incoming_upd = updated_at
         if incoming_upd is not None and incoming_upd.tzinfo is None:
-            incoming_upd = incoming_upd.replace(tzinfo=timezone.utc)
+            incoming_upd = incoming_upd.replace(tzinfo=UTC)
 
         is_newer_timestamp = (
             incoming_upd
@@ -308,10 +305,10 @@ class IngestionService:
 
     def backfill_location(
         self,
-        location_id: Union[uuid.UUID, str],
+        location_id: uuid.UUID | str,
         db: Session,
         orchestrate_unreplied: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Review ingestion / sync engine for a connected location.
         Ingests reviews from GBP, flags already replied reviews,
@@ -391,7 +388,7 @@ class IngestionService:
                 break
 
         # Update location sync metrics
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         location.last_synced_at = now
         location.sync_status = "synced"
         location.review_count = (

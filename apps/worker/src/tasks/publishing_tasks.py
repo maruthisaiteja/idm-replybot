@@ -1,15 +1,19 @@
 import logging
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any
+
 from celery import shared_task
+from replypilot_google.client_interface import GoogleRateLimitError
 
-from replypilot_google.client_interface import GoogleRateLimitError, GoogleAPIError
-
-try:
+if TYPE_CHECKING:
     from src.core.database import SyncSessionLocal
-    from src.services.publishing_service import PublishingService, get_publishing_service
-except ImportError:
-    from apps.api.src.core.database import SyncSessionLocal
-    from apps.api.src.services.publishing_service import PublishingService, get_publishing_service
+    from src.services.publishing_service import get_publishing_service
+else:
+    try:
+        from src.core.database import SyncSessionLocal
+        from src.services.publishing_service import get_publishing_service
+    except ImportError:
+        from apps.api.src.core.database import SyncSessionLocal
+        from apps.api.src.services.publishing_service import get_publishing_service
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +24,7 @@ logger = logging.getLogger(__name__)
     max_retries=3,
     default_retry_delay=60,
 )
-def check_and_publish_scheduled_replies(self) -> Dict[str, Any]:
+def check_and_publish_scheduled_replies(self) -> dict[str, Any]:
     """
     Periodic Celery task:
     Scans database for replies in status='scheduled' whose scheduled_at <= now().
@@ -42,7 +46,7 @@ def check_and_publish_scheduled_replies(self) -> Dict[str, Any]:
             backoff_countdown,
             retry_count + 1,
         )
-        raise self.retry(exc=exc, countdown=backoff_countdown)
+        raise self.retry(exc=exc, countdown=backoff_countdown) from exc
     except Exception as exc:
         logger.exception("Publish scheduled replies task failed: %s", exc)
         db.rollback()
@@ -61,7 +65,7 @@ def publish_single_reply(
     self,
     reply_id: str,
     force: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Celery task: Publish a specific reply immediately.
     """
@@ -75,7 +79,7 @@ def publish_single_reply(
         retry_count = self.request.retries
         backoff = min(30 * (2 ** retry_count), 300)
         logger.warning("Rate limit on single publish. Retrying in %ds", backoff)
-        raise self.retry(exc=exc, countdown=backoff)
+        raise self.retry(exc=exc, countdown=backoff) from exc
     except Exception as exc:
         logger.exception("Failed to publish reply %s: %s", reply_id, exc)
         db.rollback()

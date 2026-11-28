@@ -5,10 +5,8 @@ Demonstrates real-time review ingestion, classification, human-likeness generati
 safety gating, and automated scheduling for a live business.
 """
 
-import sys
-import os
-import json
 import random
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -19,13 +17,9 @@ sys.path.insert(0, str(root_dir / "packages" / "ai" / "src"))
 sys.path.insert(0, str(root_dir / "packages" / "google" / "src"))
 sys.path.insert(0, str(root_dir / "apps" / "api"))
 
-from replypilot_ai.provider import get_llm_provider
 from replypilot_ai.case_matrix import resolve_case
 from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
-from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
-from replypilot_ai.humanizer.similarity_gate import SimilarityGate
-from apps.api.src.services.scheduler_service import SchedulerService
-
+from replypilot_ai.provider import get_llm_provider
 
 TENANT_PROFILES = {
     "apex": {
@@ -157,8 +151,8 @@ def run_live_test(scenario_index: int = 0, custom_text: str = None, custom_ratin
             print(f"   🛑 Reason : Review flagged with risk '{classification.risk_flag}'. Diverted to Hold Queue.")
         if is_policy_blocked:
             print(f"   🛑 Reason : Tenant policy is '{profile['policy']}' and star rating is {rating}★.")
-        print(f"   🔔 Action : Emergency notification dispatched to Agency Admin via Telegram & Email.")
-        print(f"   📋 Status : Review is safely QUARANTINED in the Hold Queue (/hold-queue) awaiting human review.")
+        print("   🔔 Action : Emergency notification dispatched to Agency Admin via Telegram & Email.")
+        print("   📋 Status : Review is safely QUARANTINED in the Hold Queue (/hold-queue) awaiting human review.")
         print("=" * 80 + "\n")
         return
 
@@ -185,8 +179,8 @@ def run_live_test(scenario_index: int = 0, custom_text: str = None, custom_ratin
     if pipeline_result.structure_plan:
         print(f"   ✓ Opener Style Applied  : {pipeline_result.structure_plan.opener_style}")
         print(f"   ✓ Target Length         : {pipeline_result.structure_plan.length_target}")
-    print(f"   ✓ Banned Cliché Checks  : Passed (0 corporate clichés, 0 em dashes, <=1 emoji)")
-    print(f"   ✓ Similarity Novelty    : Passed (Cosine < 0.86, Jaccard < 0.35)")
+    print("   ✓ Banned Cliché Checks  : Passed (0 corporate clichés, 0 em dashes, <=1 emoji)")
+    print("   ✓ Similarity Novelty    : Passed (Cosine < 0.86, Jaccard < 0.35)")
 
     if pipeline_result.critic_result:
         c = pipeline_result.critic_result
@@ -215,9 +209,9 @@ def run_live_test(scenario_index: int = 0, custom_text: str = None, custom_ratin
 
     print(f"   ✓ Current Time          : {now_dt.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"   ✓ Scheduled Publish Time: {scheduled_time.strftime('%Y-%m-%d %H:%M:%S')} (in {delay_hours:.1f} hours)")
-    print(f"   ✓ Active Operating Window: 08:00 to 21:00 (Nighttime dispatches roll to morning)")
-    print(f"   ✓ Location Daily Quota  : Verified (Within 50 replies/day cap)")
-    print(f"\n🎉 RESULT: Review is AUTOMATED! Reply is safely queued and will auto-publish to Google Business Profile.")
+    print("   ✓ Active Operating Window: 08:00 to 21:00 (Nighttime dispatches roll to morning)")
+    print("   ✓ Location Daily Quota  : Verified (Within 50 replies/day cap)")
+    print("\n🎉 RESULT: Review is AUTOMATED! Reply is safely queued and will auto-publish to Google Business Profile.")
     print("=" * 80 + "\n")
 
 

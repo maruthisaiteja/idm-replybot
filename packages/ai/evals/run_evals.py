@@ -4,7 +4,8 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, cast
+
 from replypilot_ai.provider import LLMProvider, MockLLMProvider, get_llm_provider
 
 logger = logging.getLogger(__name__)
@@ -12,21 +13,21 @@ logger = logging.getLogger(__name__)
 GOLDEN_SET_PATH = Path(__file__).resolve().parent / "golden_set.json"
 
 
-def load_golden_set(filepath: Optional[Path] = None) -> List[Dict[str, Any]]:
+def load_golden_set(filepath: Path | None = None) -> list[dict[str, Any]]:
     """Load benchmark dataset from golden_set.json."""
     path = filepath or GOLDEN_SET_PATH
     if not path.is_file():
         raise FileNotFoundError(f"Golden set not found at {path}")
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    with open(path, encoding="utf-8") as f:
+        return cast(list[dict[str, Any]], json.load(f))
 
 
 def run_evaluations(
-    provider: Optional[LLMProvider] = None,
-    dataset: Optional[List[Dict[str, Any]]] = None,
+    provider: LLMProvider | None = None,
+    dataset: list[dict[str, Any]] | None = None,
     reply_mode_threshold: float = 0.95,
     risk_flag_threshold: float = 1.00,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Evaluate classifier accuracy across golden set reviews.
     Asserts >=95% accuracy on reply_mode and 100% recall on critical risk flags.
@@ -41,7 +42,7 @@ def run_evaluations(
     critical_risks_total = 0
     critical_risks_correct = 0
 
-    mismatches: List[Dict[str, Any]] = []
+    mismatches: list[dict[str, Any]] = []
 
     for item in data:
         review_id = item["id"]
@@ -106,7 +107,7 @@ def run_evaluations(
     return results
 
 
-def print_evaluation_report(results: Dict[str, Any]) -> None:
+def print_evaluation_report(results: dict[str, Any]) -> None:
     """Print readable benchmark results report."""
     print("=" * 70)
     print("               REPLYPILOT GOLDEN SET EVALUATION REPORT               ")

@@ -15,12 +15,15 @@ for _p in [
         sys.path.insert(0, _p)
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
 from src.core.config import settings
-from src.core.tenant import TenantError, TenantAccessDeniedError, TenantRequiredError
+from src.core.tenant import TenantAccessDeniedError, TenantRequiredError
 from src.services.automation_runner import bootstrap_database, run_automation_loop
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -56,14 +59,14 @@ app.add_middleware(
 )
 
 # Phase 2 & Phase 4 Routers
+from src.routers.admin import router as admin_router
 from src.routers.google import router as google_router
 from src.routers.locations import router as locations_router
 from src.routers.pubsub import router as pubsub_router
-from src.routers.tenants import router as tenants_router
-from src.routers.admin import router as admin_router
-from src.routers.reviews import router as reviews_router
-from src.routers.replies import router as replies_router
 from src.routers.qr import router as qr_router
+from src.routers.replies import router as replies_router
+from src.routers.reviews import router as reviews_router
+from src.routers.tenants import router as tenants_router
 
 app.include_router(google_router)
 app.include_router(locations_router)

@@ -1,7 +1,7 @@
 """Cold-Start Onboarding Sample Generator for ReplyPilot."""
 
-from typing import List, Optional
-from replypilot_ai.case_matrix import CaseCode
+from typing import Any
+
 from replypilot_ai.humanizer.banned_phrases import validate_banned_phrases
 from replypilot_ai.humanizer.structure_randomizer import sample_structure_plan
 from replypilot_ai.provider import MockLLMProvider
@@ -14,7 +14,7 @@ def generate_cold_start_samples(
     voice_tone: str = "warm, authentic, friendly",
     primary_specialty: str = "wood-fired pizza and craft cocktails",
     sample_staff_name: str = "Elena",
-) -> List[ColdStartSample]:
+) -> list[ColdStartSample]:
     """
     Generate 12 diverse onboarding preview replies across the case matrix (C1 to C12).
     Enforces human-likeness hard constraints, zero corporate clichés, and authentic voice.
@@ -22,7 +22,7 @@ def generate_cold_start_samples(
     provider = MockLLMProvider()
 
     # Pre-defined realistic test review templates tailored to business details
-    scenarios = [
+    scenarios: list[dict[str, Any]] = [
         {
             "case_code": "C1",
             "name": "5★ Detailed Praise",
@@ -121,8 +121,8 @@ def generate_cold_start_samples(
         },
     ]
 
-    samples: List[ColdStartSample] = []
-    used_openers: List[str] = []
+    samples: list[ColdStartSample] = []
+    used_openers: list[str] = []
 
     for item in scenarios:
         # Generate structure plan avoiding recent openers
@@ -150,7 +150,7 @@ def generate_cold_start_samples(
                 "star_rating": item["rating"],
                 "classification": classification,
                 "structure_plan": plan,
-                "knowledge_base": [f"We offer gluten-free crust options upon request for all our pizzas."],
+                "knowledge_base": ["We offer gluten-free crust options upon request for all our pizzas."],
             },
         )
 

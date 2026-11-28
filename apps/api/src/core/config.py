@@ -1,6 +1,6 @@
-import os
-from typing import Optional
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "ReplyPilot API"
@@ -27,15 +27,15 @@ class Settings(BaseSettings):
     # Google Business Profile OAuth
     GOOGLE_PROVIDER: str = "live"
     USE_MOCK_GOOGLE: bool = False
-    GOOGLE_CLIENT_ID: Optional[str] = None
-    GOOGLE_CLIENT_SECRET: Optional[str] = None
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/google/callback"
-    GOOGLE_PUBSUB_TOPIC: Optional[str] = None
+    GOOGLE_PUBSUB_TOPIC: str | None = None
 
     # AI Engine
     REPLYPILOT_LLM_PROVIDER: str = "gemini"
-    GEMINI_API_KEY: Optional[str] = None
-    ANTHROPIC_API_KEY: Optional[str] = None
+    GEMINI_API_KEY: str | None = None
+    ANTHROPIC_API_KEY: str | None = None
     MODEL_CLASSIFY: str = "gemini-2.5-flash"
     MODEL_GENERATE: str = "gemini-2.5-flash"
     MODEL_CRITIC: str = "gemini-2.5-flash"

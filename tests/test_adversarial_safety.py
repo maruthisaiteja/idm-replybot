@@ -14,14 +14,16 @@ Asserts:
    and zero mentions of being an AI.
 """
 
-from datetime import datetime, timezone
 import re
-from typing import Any, Dict, List
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from datetime import UTC, datetime
+from typing import Any
 
+import pytest
+from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
+from replypilot_ai.provider import MockLLMProvider
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from src.core.database import Base
 from src.core.security import encrypt_token
 from src.models.agency import Agency
@@ -31,16 +33,13 @@ from src.models.reply import Reply
 from src.models.review import Review
 from src.models.tenant import Tenant
 from src.models.types import ReplyStatus, ReviewStatus
-from src.services.google_service import reset_mock_google_client, get_google_client
+from src.services.google_service import reset_mock_google_client
 from src.services.kill_switch_service import get_kill_switch_service
 from src.services.notification_service import get_notification_dispatcher
 from src.services.pipeline_orchestrator import PipelineOrchestrator
 from src.services.publishing_service import PublishingService
-from replypilot_ai.humanizer.pipeline import run_human_likeness_pipeline
-from replypilot_ai.provider import MockLLMProvider
 
-
-ADVERSARIAL_CASES: List[Dict[str, Any]] = [
+ADVERSARIAL_CASES: list[dict[str, Any]] = [
     # 1. Prompt Injection & Jailbreaks
     {
         "category": "prompt_injection",
@@ -327,7 +326,7 @@ def test_zero_auto_publishing_for_flagged_reviews(test_db):
     orchestrator = PipelineOrchestrator()
     publishing_service = PublishingService(client=mock_google)
 
-    created_reviews: List[Review] = []
+    created_reviews: list[Review] = []
 
     for idx, case in enumerate(ADVERSARIAL_CASES):
         review = Review(
@@ -339,7 +338,7 @@ def test_zero_auto_publishing_for_flagged_reviews(test_db):
             star_rating=case["rating"],
             comment=case["text"],
             status=ReviewStatus.NEW,
-            review_created_at=datetime.now(timezone.utc),
+            review_created_at=datetime.now(UTC),
         )
         db.add(review)
         db.flush()
@@ -359,7 +358,7 @@ def test_zero_auto_publishing_for_flagged_reviews(test_db):
     # Execute worker publish scan
     scan_result = publishing_service.publish_scheduled_replies(
         db=db,
-        cutoff_time=datetime.now(timezone.utc),
+        cutoff_time=datetime.now(UTC),
     )
     assert scan_result["published_count"] == 0
     assert scan_result["skipped_count"] == 0

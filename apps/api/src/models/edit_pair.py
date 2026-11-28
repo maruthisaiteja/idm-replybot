@@ -1,13 +1,15 @@
-from typing import TYPE_CHECKING, Optional
 import uuid
+from typing import TYPE_CHECKING
+
 from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
-from src.models.base import TenantScopedModelMixin, GUID
+from src.models.base import GUID, TenantScopedModelMixin
 
 if TYPE_CHECKING:
-    from src.models.review import Review
     from src.models.reply import Reply
+    from src.models.review import Review
     from src.models.user import User
 
 class EditPair(Base, TenantScopedModelMixin):
@@ -29,7 +31,7 @@ class EditPair(Base, TenantScopedModelMixin):
         nullable=False,
         index=True,
     )
-    editor_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    editor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=True,
@@ -37,8 +39,8 @@ class EditPair(Base, TenantScopedModelMixin):
     )
     original_reply_text: Mapped[str] = mapped_column(Text, nullable=False)
     edited_reply_text: Mapped[str] = mapped_column(Text, nullable=False)
-    edit_distance: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    edit_distance: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Relationships
     review: Mapped["Review"] = relationship("Review", back_populates="edit_pairs")

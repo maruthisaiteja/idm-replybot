@@ -1,14 +1,11 @@
-import base64
-from datetime import datetime, timedelta, timezone
-import json
-from typing import Any, Dict
 import uuid
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-
 from src.core.database import Base, get_sync_db
 from src.core.security import encrypt_token
 from src.main import app
@@ -22,13 +19,12 @@ from src.models.review import Review
 from src.models.tenant import Tenant
 from src.models.types import ReplyStatus, ReviewStatus, Sentiment, Urgency
 from src.models.user import User
-from src.services.google_service import GoogleService, reset_mock_google_client, get_google_client
+from src.services.google_service import get_google_client, reset_mock_google_client
 from src.services.kill_switch_service import get_kill_switch_service
 from src.services.notification_service import get_notification_dispatcher
 from src.services.pipeline_orchestrator import get_pipeline_orchestrator
 from src.services.publishing_service import get_publishing_service
 from src.services.scheduler_service import get_scheduler_service
-from replypilot_google.client_interface import GoogleRateLimitError
 
 
 @pytest.fixture(autouse=True)
@@ -127,7 +123,7 @@ def seed_data(db_session):
         encrypted_access_token=encrypt_token("mock-access-token"),
         encrypted_refresh_token=encrypt_token("mock-refresh-token"),
         status="active",
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=2),
+        expires_at=datetime.now(UTC) + timedelta(hours=2),
     )
     db_session.add(conn)
     db_session.flush()
@@ -227,7 +223,7 @@ def test_scheduler_randomized_delay_within_window(db_session, seed_data):
     location = seed_data["location"]
 
     # Reference time at 10:00 AM Central (safe active hour)
-    ref_time = datetime(2026, 11, 19, 16, 0, 0, tzinfo=timezone.utc)  # 10:00 CST
+    ref_time = datetime(2026, 11, 19, 16, 0, 0, tzinfo=UTC)  # 10:00 CST
     scheduled_time = scheduler.calculate_scheduled_time(
         db=db_session,
         tenant=tenant,
@@ -249,7 +245,7 @@ def test_scheduler_active_hours_overnight_shifting(db_session, seed_data):
     location = seed_data["location"]
 
     # 22:00 Central is 04:00 UTC next day
-    ref_time = datetime(2026, 11, 19, 21, 0, 0, tzinfo=timezone.utc)  # 15:00 CST
+    ref_time = datetime(2026, 11, 19, 21, 0, 0, tzinfo=UTC)  # 15:00 CST
     # Force 8 hour delay -> 23:00 CST (outside active hours 8-21)
     force_delay = 8.0 * 3600.0
 
@@ -285,7 +281,7 @@ def test_scheduler_location_daily_cap(db_session, seed_data):
 
     import zoneinfo
     cst = zoneinfo.ZoneInfo("America/Chicago")
-    ref_time = datetime(2026, 11, 19, 15, 0, 0, tzinfo=timezone.utc)  # 09:00 CST Nov 19
+    ref_time = datetime(2026, 11, 19, 15, 0, 0, tzinfo=UTC)  # 09:00 CST Nov 19
 
     # Pre-populate 3 scheduled replies on Nov 19
     for i in range(3):
@@ -337,7 +333,7 @@ def test_scheduler_location_burst_limiter(db_session, seed_data):
     db_session.add(tenant)
     db_session.commit()
 
-    ref_time = datetime(2026, 11, 19, 16, 0, 0, tzinfo=timezone.utc)  # 10:00 CST
+    ref_time = datetime(2026, 11, 19, 16, 0, 0, tzinfo=UTC)  # 10:00 CST
     target_slot = ref_time + timedelta(hours=2)
 
     # Pre-populate 2 scheduled replies in that exact 10-minute window
@@ -437,7 +433,7 @@ def test_admin_kill_switch_endpoints(client, seed_data):
 # ==============================================================================
 
 def test_publish_reply_success(db_session, seed_data):
-    mock_client = reset_mock_google_client()
+    reset_mock_google_client()
     publishing_service = get_publishing_service()
     tenant = seed_data["tenant"]
     location = seed_data["location"]
@@ -450,7 +446,7 @@ def test_publish_reply_success(db_session, seed_data):
         reviewer_display_name="Sarah Jenkins",
         star_rating=5,
         comment="Incredible experience! The hygienist was so gentle.",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.SCHEDULED,
     )
     db_session.add(review)
@@ -461,7 +457,7 @@ def test_publish_reply_success(db_session, seed_data):
         review_id=review.id,
         reply_text="Thank you so much Sarah for the kind review!",
         status=ReplyStatus.SCHEDULED,
-        scheduled_for=datetime.now(timezone.utc) - timedelta(minutes=5),
+        scheduled_for=datetime.now(UTC) - timedelta(minutes=5),
     )
     db_session.add(reply)
     db_session.commit()
@@ -484,7 +480,7 @@ def test_publish_worker_scan_executes_scheduled_replies(db_session, seed_data):
     tenant = seed_data["tenant"]
     location = seed_data["location"]
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Reply 1: Due in past -> should be published
     rev1 = Review(
@@ -548,7 +544,7 @@ def test_publish_aborts_when_kill_switch_active(db_session, seed_data):
     tenant = seed_data["tenant"]
     location = seed_data["location"]
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     rev = Review(
         tenant_id=tenant.id,
         location_id=location.id,
@@ -592,7 +588,7 @@ def test_publish_idempotency_already_exists(db_session, seed_data):
     If GBP updateReply indicates the reply already exists,
     treat as success and transition reply to published.
     """
-    mock_client = reset_mock_google_client()
+    reset_mock_google_client()
     publishing_service = get_publishing_service()
     tenant = seed_data["tenant"]
     location = seed_data["location"]
@@ -604,7 +600,7 @@ def test_publish_idempotency_already_exists(db_session, seed_data):
         reviewer_name="Linda",
         reviewer_display_name="Linda",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.SCHEDULED,
     )
     db_session.add(rev)
@@ -614,7 +610,7 @@ def test_publish_idempotency_already_exists(db_session, seed_data):
         review_id=rev.id,
         reply_text="Thank you so much Linda!",
         status=ReplyStatus.SCHEDULED,
-        scheduled_for=datetime.now(timezone.utc),
+        scheduled_for=datetime.now(UTC),
     )
     db_session.add(rep)
     db_session.commit()
@@ -638,7 +634,7 @@ def test_delete_reply_removes_from_google(db_session, seed_data):
         reviewer_name="Sarah",
         reviewer_display_name="Sarah",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.PUBLISHED,
     )
     db_session.add(rev)
@@ -648,7 +644,7 @@ def test_delete_reply_removes_from_google(db_session, seed_data):
         review_id=rev.id,
         reply_text="Existing owner reply",
         status=ReplyStatus.PUBLISHED,
-        published_at=datetime.now(timezone.utc),
+        published_at=datetime.now(UTC),
     )
     db_session.add(rep)
     db_session.commit()
@@ -689,7 +685,7 @@ def test_list_reviews_with_filters(client, db_session, seed_data):
         reviewer_name="Alice",
         reviewer_display_name="Alice",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(r1)
@@ -711,7 +707,7 @@ def test_list_reviews_with_filters(client, db_session, seed_data):
         reviewer_name="Bob",
         reviewer_display_name="Bob",
         star_rating=1,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(r2)
@@ -763,7 +759,7 @@ def test_get_review_detail(client, db_session, seed_data):
         reviewer_display_name="Charlie",
         star_rating=4,
         comment="Great place!",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.SCHEDULED,
     )
     db_session.add(rev)
@@ -814,7 +810,7 @@ def test_approve_held_reply(client, db_session, seed_data):
         reviewer_name="Danielle",
         reviewer_display_name="Danielle",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(rev)
@@ -855,7 +851,7 @@ def test_edit_reply_creates_edit_pair(client, db_session, seed_data):
         reviewer_name="Emma",
         reviewer_display_name="Emma",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(rev)
@@ -907,7 +903,7 @@ def test_skip_reply(client, db_session, seed_data):
         reviewer_name="Frank",
         reviewer_display_name="Frank",
         star_rating=3,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(rev)
@@ -944,7 +940,7 @@ def test_force_publish_and_delete_endpoints(client, db_session, seed_data):
         reviewer_name="Sarah",
         reviewer_display_name="Sarah",
         star_rating=5,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.HELD,
     )
     db_session.add(rev)
@@ -1030,7 +1026,7 @@ def test_pipeline_clean_review_auto_scheduled(db_session, seed_data):
         reviewer_display_name="Grace Hopper",
         star_rating=5,
         comment="Phenomenal service and friendly team!",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
     db_session.add(rev)
@@ -1072,7 +1068,7 @@ def test_pipeline_risk_flag_routed_to_hold_and_notified(db_session, seed_data):
         reviewer_display_name="Threat User",
         star_rating=1,
         comment="My lawyer will be contacting you immediately. We are taking legal action against this clinic!",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
     db_session.add(rev)
@@ -1127,7 +1123,7 @@ def test_pipeline_approve_all_policy_routes_to_hold(db_session, seed_data):
         reviewer_display_name="Helen",
         star_rating=5,
         comment="Loved the dentist, painless filling!",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
     db_session.add(rev)
@@ -1168,7 +1164,7 @@ def test_pipeline_auto_positive_only_policy(db_session, seed_data):
         reviewer_display_name="Ian",
         star_rating=3,
         comment="Average experience, waited 40 minutes in waiting room.",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
     db_session.add(rev_neutral)
@@ -1188,7 +1184,7 @@ def test_pipeline_auto_positive_only_policy(db_session, seed_data):
         reviewer_display_name="Julia",
         star_rating=5,
         comment="Best dentist in Austin, highly recommended!",
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
         status=ReviewStatus.NEW,
     )
     db_session.add(rev_positive)

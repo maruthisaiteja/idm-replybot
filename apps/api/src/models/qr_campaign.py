@@ -1,10 +1,14 @@
-from datetime import datetime, timezone
-from typing import List, Optional
 import uuid
+from typing import TYPE_CHECKING
+
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
 from src.models.base import GUID, TenantScopedModelMixin
+
+if TYPE_CHECKING:
+    from src.models.private_feedback import PrivateFeedback
 
 
 class QRCampaign(TenantScopedModelMixin, Base):
@@ -14,7 +18,7 @@ class QRCampaign(TenantScopedModelMixin, Base):
     """
     __tablename__ = "qr_campaigns"
 
-    location_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+    location_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(),
         ForeignKey("locations.id", ondelete="SET NULL"),
         nullable=True,
@@ -35,11 +39,11 @@ class QRCampaign(TenantScopedModelMixin, Base):
         default="google_review",
         nullable=False,
     )  # 'google_review', 'direct_url', 'whatsapp'
-    google_place_id: Mapped[Optional[str]] = mapped_column(
+    google_place_id: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
     )
-    google_review_url: Mapped[Optional[str]] = mapped_column(
+    google_review_url: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
     )
@@ -53,7 +57,7 @@ class QRCampaign(TenantScopedModelMixin, Base):
         default="#2563eb",
         nullable=False,
     )
-    logo_url: Mapped[Optional[str]] = mapped_column(
+    logo_url: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
     )
@@ -84,7 +88,7 @@ class QRCampaign(TenantScopedModelMixin, Base):
     )
 
     # Relationships
-    feedbacks: Mapped[List["PrivateFeedback"]] = relationship(
+    feedbacks: Mapped[list["PrivateFeedback"]] = relationship(
         "PrivateFeedback",
         back_populates="campaign",
         cascade="all, delete-orphan",

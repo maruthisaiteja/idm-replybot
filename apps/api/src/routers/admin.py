@@ -1,17 +1,14 @@
 import logging
-from typing import Any, Dict, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.models.agency import Agency
 from src.models.audit_log import AuditLog
 from src.models.tenant import Tenant
 from src.services.kill_switch_service import get_kill_switch_service
-from src.services.publishing_service import get_publishing_service
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +16,11 @@ router = APIRouter(prefix="", tags=["Operational Admin"])
 
 
 class KillSwitchRequest(BaseModel):
-    global_halt: Optional[bool] = None
-    tenant_id: Optional[uuid.UUID] = None
-    tenant_halt: Optional[bool] = None
-    scope: Optional[str] = None  # "global" or "tenant"
-    enabled: Optional[bool] = None  # alternative toggle name
+    global_halt: bool | None = None
+    tenant_id: uuid.UUID | None = None
+    tenant_halt: bool | None = None
+    scope: str | None = None  # "global" or "tenant"
+    enabled: bool | None = None  # alternative toggle name
 
 
 @router.get("/admin/kill-switch")

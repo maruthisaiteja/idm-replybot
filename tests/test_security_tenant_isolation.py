@@ -8,26 +8,24 @@ Verifies:
 4. Cross-tenant mutation and injection prevention.
 """
 
-import concurrent.futures
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
-
-from src.core.database import Base
+from src.core.database import Base, get_sync_db
 from src.core.repository import BaseRepository
 from src.core.tenant import (
+    TenantAccessDeniedError,
     configure_tenant_session_listener,
     get_current_tenant_id,
-    require_current_tenant_id,
     tenant_context,
-    TenantAccessDeniedError,
-    TenantRequiredError,
 )
+from src.main import app
 from src.models import (
     Agency,
     AuditLog,
@@ -40,10 +38,7 @@ from src.models import (
     ReviewStatus,
     Tenant,
     VoiceProfile,
-    VoiceSample,
 )
-from src.main import app
-from src.core.database import get_sync_db
 
 
 @pytest.fixture
@@ -123,7 +118,7 @@ def multi_tenant_fixture(isolated_db: Session):
     db.commit()
 
     # Reviews
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     review_a = Review(
         tenant_id=tenant_a.id,
         location_id=loc_a.id,
@@ -408,7 +403,7 @@ def test_tenant_a_cannot_create_resource_under_tenant_b(isolated_db: Session, mu
                     "reviewer_display_name": "Attacker Display",
                     "star_rating": 1,
                     "comment": "Injected comment",
-                    "review_created_at": datetime.now(timezone.utc),
+                    "review_created_at": datetime.now(UTC),
                     "status": ReviewStatus.NEW,
                 },
             )
@@ -422,10 +417,8 @@ def test_api_tenant_isolation_boundary(session_factory, multi_tenant_fixture):
     """Verify HTTP API endpoints reject cross-tenant data requests and mutations."""
     data = multi_tenant_fixture
     tenant_a_id = data["tenant_a"].id
-    tenant_b_id = data["tenant_b"].id
     review_b_id = data["review_b"].id
     reply_b_id = data["reply_b"].id
-    loc_b_id = data["loc_b"].id
 
     def _override_get_db():
         s = session_factory()

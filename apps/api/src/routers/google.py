@@ -1,11 +1,9 @@
 import logging
-from typing import Optional
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
-
 from src.core.config import settings
 from src.core.database import get_sync_db
 from src.models.google_connection import GoogleConnection
@@ -22,8 +20,8 @@ router = APIRouter(prefix="", tags=["Google OAuth & Connection"])
 async def connect_google(
     request: Request,
     tenant_id: uuid.UUID = Query(..., description="Tenant ID to connect Google Business Profile to"),
-    agency_id: Optional[uuid.UUID] = Query(None, description="Optional Agency ID"),
-    redirect_uri: Optional[str] = Query(None, description="OAuth redirect URI override"),
+    agency_id: uuid.UUID | None = Query(None, description="Optional Agency ID"),
+    redirect_uri: str | None = Query(None, description="OAuth redirect URI override"),
     db: Session = Depends(get_sync_db),
 ):
     """
@@ -55,7 +53,7 @@ async def google_callback(
     request: Request,
     code: str = Query(..., description="OAuth 2.0 authorization code"),
     state: str = Query(..., description="OAuth state parameter encoding tenant and agency context"),
-    redirect_uri: Optional[str] = Query(None, description="OAuth redirect URI matching connect call"),
+    redirect_uri: str | None = Query(None, description="OAuth redirect URI matching connect call"),
     db: Session = Depends(get_sync_db),
 ):
     """
@@ -146,18 +144,18 @@ async def google_callback(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(val_err),
-        )
+        ) from val_err
     except Exception as exc:
         logger.exception("Google OAuth callback failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Google OAuth connection failed: {str(exc)}",
-        )
+        ) from exc
 
 
 @router.get("/google/status")
 async def google_connection_status(
-    tenant_id: Optional[uuid.UUID] = Query(None, description="Tenant ID to inspect Google status"),
+    tenant_id: uuid.UUID | None = Query(None, description="Tenant ID to inspect Google status"),
     probe_api: bool = Query(False, description="Attempt live Google token refresh & accounts probe"),
     db: Session = Depends(get_sync_db),
 ):
@@ -181,9 +179,9 @@ async def google_connection_status(
     gs = GoogleService(client)
 
     for conn in connections:
-        token_valid: Optional[bool] = None
-        quota_ready: Optional[bool] = None
-        probe_error: Optional[str] = None
+        token_valid: bool | None = None
+        quota_ready: bool | None = None
+        probe_error: str | None = None
         if probe_api:
             try:
                 tok = gs.get_valid_access_token(conn, db)

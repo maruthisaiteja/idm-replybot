@@ -34,6 +34,7 @@ env.bak/
 venv.bak/
 
 # Catalyst Local Config & Secret AppSail Env
+.gemini/
 .catalystrc
 .catalyst/
 infra/appsail/app-config.json

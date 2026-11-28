@@ -1,8 +1,8 @@
 import logging
-from typing import Optional, Set, Union
+
 from sqlalchemy.orm import Session
 from src.models.review import Review
-from src.models.types import ReviewStatus, ReplyStatus
+from src.models.types import ReplyStatus, ReviewStatus
 
 logger = logging.getLogger(__name__)
 
@@ -12,9 +12,9 @@ class InvalidStatusTransitionError(Exception):
 
     def __init__(
         self,
-        from_status: Union[ReviewStatus, str],
-        to_status: Union[ReviewStatus, str],
-        reason: Optional[str] = None,
+        from_status: ReviewStatus | str,
+        to_status: ReviewStatus | str,
+        reason: str | None = None,
     ):
         from_val = from_status.value if isinstance(from_status, ReviewStatus) else str(from_status)
         to_val = to_status.value if isinstance(to_status, ReviewStatus) else str(to_status)
@@ -28,7 +28,7 @@ class InvalidStatusTransitionError(Exception):
 
 
 # Directed graph of permissible ReviewStatus transitions
-VALID_TRANSITIONS: dict[ReviewStatus, Set[ReviewStatus]] = {
+VALID_TRANSITIONS: dict[ReviewStatus, set[ReviewStatus]] = {
     ReviewStatus.NEW: {
         ReviewStatus.CLASSIFIED,
         ReviewStatus.GENERATED,
@@ -94,18 +94,18 @@ VALID_TRANSITIONS: dict[ReviewStatus, Set[ReviewStatus]] = {
 }
 
 
-def _coerce_status(status_val: Union[ReviewStatus, str]) -> ReviewStatus:
+def _coerce_status(status_val: ReviewStatus | str) -> ReviewStatus:
     if isinstance(status_val, ReviewStatus):
         return status_val
     try:
         return ReviewStatus(str(status_val).lower())
-    except ValueError:
-        raise ValueError(f"Unknown review status: '{status_val}'")
+    except ValueError as err:
+        raise ValueError(f"Unknown review status: '{status_val}'") from err
 
 
 def can_transition(
-    current_status: Union[ReviewStatus, str],
-    target_status: Union[ReviewStatus, str],
+    current_status: ReviewStatus | str,
+    target_status: ReviewStatus | str,
 ) -> bool:
     """Check if transition from current_status to target_status is permissible."""
     src = _coerce_status(current_status)
@@ -117,9 +117,9 @@ def can_transition(
 
 def transition_review(
     review: Review,
-    target_status: Union[ReviewStatus, str],
-    reason: Optional[str] = None,
-    db: Optional[Session] = None,
+    target_status: ReviewStatus | str,
+    reason: str | None = None,
+    db: Session | None = None,
 ) -> Review:
     """
     Transition a review to a new status according to the finite state machine.
@@ -158,7 +158,7 @@ def transition_review(
 
 def handle_customer_review_edit(
     review: Review,
-    db: Optional[Session] = None,
+    db: Session | None = None,
 ) -> Review:
     """
     Handle an edited customer review according to Phase 2 business rules:
@@ -216,24 +216,24 @@ class ReviewStatusMachine:
 
     @staticmethod
     def can_transition(
-        current_status: Union[ReviewStatus, str],
-        target_status: Union[ReviewStatus, str],
+        current_status: ReviewStatus | str,
+        target_status: ReviewStatus | str,
     ) -> bool:
         return can_transition(current_status, target_status)
 
     @staticmethod
     def transition(
         review: Review,
-        target_status: Union[ReviewStatus, str],
-        reason: Optional[str] = None,
-        db: Optional[Session] = None,
+        target_status: ReviewStatus | str,
+        reason: str | None = None,
+        db: Session | None = None,
     ) -> Review:
         return transition_review(review, target_status, reason, db)
 
     @staticmethod
     def handle_customer_edit(
         review: Review,
-        db: Optional[Session] = None,
+        db: Session | None = None,
     ) -> Review:
         return handle_customer_review_edit(review, db)
 

@@ -1,7 +1,8 @@
 """Structure randomizer for injecting stylistic variety and prohibiting opener repetition."""
 
 import random
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
+
 from replypilot_ai.schemas import StructurePlan
 
 OPENER_STYLES = [
@@ -25,11 +26,11 @@ def normalize_opener_prefix(opener: str, word_count: int = 4) -> str:
 
 
 def sample_structure_plan(
-    recent_openers: Optional[Sequence[str]] = None,
+    recent_openers: Sequence[str] | None = None,
     preferred_tone: str = "warm, authentic",
     allow_emoji: bool = False,
-    reviewer_name: Optional[str] = None,
-    business_name: Optional[str] = None,
+    reviewer_name: str | None = None,
+    business_name: str | None = None,
 ) -> StructurePlan:
     """
     Sample a distinct structure plan while strictly ensuring the opener does NOT

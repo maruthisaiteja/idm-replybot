@@ -1,16 +1,16 @@
 import copy
 import time
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from replypilot_google.client_interface import (
-    IGoogleBusinessProfileClient,
     GoogleAuthError,
     GoogleNotFoundError,
     GoogleRateLimitError,
+    IGoogleBusinessProfileClient,
 )
 
-C1_C14_SEED_REVIEWS: List[Dict[str, Any]] = [
+C1_C14_SEED_REVIEWS: list[dict[str, Any]] = [
     {
         "reviewId": "c1-positive-praise",
         "reviewer": {
@@ -238,14 +238,14 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
     def __init__(
         self,
         simulate_latency_ms: float = 0.0,
-        rate_limit_after: Optional[int] = None,
+        rate_limit_after: int | None = None,
     ):
         self.simulate_latency_ms = simulate_latency_ms
         self.rate_limit_after = rate_limit_after
         self.call_count = 0
 
         # In-memory store
-        self.accounts: Dict[str, Dict[str, Any]] = {
+        self.accounts: dict[str, dict[str, Any]] = {
             "accounts/1001": {
                 "name": "accounts/1001",
                 "accountName": "Premier Dental Group",
@@ -262,7 +262,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
             },
         }
 
-        self.locations: Dict[str, List[Dict[str, Any]]] = {
+        self.locations: dict[str, list[dict[str, Any]]] = {
             "accounts/1001": [
                 {
                     "name": "accounts/1001/locations/loc-downtown",
@@ -309,14 +309,14 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         }
 
         # Seed reviews under default primary location
-        self.reviews: Dict[str, Dict[str, Dict[str, Any]]] = {
+        self.reviews: dict[str, dict[str, dict[str, Any]]] = {
             "accounts/1001/locations/loc-downtown": {
                 rev["reviewId"]: copy.deepcopy(rev) for rev in C1_C14_SEED_REVIEWS
             }
         }
 
         # Registered Pub/Sub notification topics
-        self.notification_settings: Dict[str, Dict[str, Any]] = {}
+        self.notification_settings: dict[str, dict[str, Any]] = {}
 
     def _track_and_guard(self) -> None:
         """Simulate API latency and enforce rate limit triggers."""
@@ -335,7 +335,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         scope = "https://www.googleapis.com/auth/business.manage"
         return f"{base}?client_id=mock-client-id&response_type=code&scope={scope}&redirect_uri={redirect_uri}&state={state}&access_type=offline&prompt=consent"
 
-    def exchange_code(self, code: str, redirect_uri: str) -> Dict[str, Any]:
+    def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
         self._track_and_guard()
         if not code or code == "invalid_code":
             raise GoogleAuthError("Invalid authorization code provided")
@@ -347,7 +347,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
             "scope": "https://www.googleapis.com/auth/business.manage",
         }
 
-    def refresh_token(self, refresh_token: str) -> Dict[str, Any]:
+    def refresh_token(self, refresh_token: str) -> dict[str, Any]:
         self._track_and_guard()
         if not refresh_token or refresh_token.startswith("expired_"):
             raise GoogleAuthError("The refresh token is invalid or expired")
@@ -357,7 +357,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
             "token_type": "Bearer",
         }
 
-    def list_accounts(self, access_token: str) -> List[Dict[str, Any]]:
+    def list_accounts(self, access_token: str) -> list[dict[str, Any]]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")
@@ -368,8 +368,8 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         access_token: str,
         account_id: str,
         page_size: int = 100,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")
@@ -387,8 +387,8 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         account_id: str,
         location_id: str,
         page_size: int = 50,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")
@@ -419,7 +419,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         account_id: str,
         location_id: str,
         review_id: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")
@@ -440,7 +440,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         location_id: str,
         review_id: str,
         reply_text: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")
@@ -451,7 +451,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         if full_key not in self.reviews or review_id not in self.reviews[full_key]:
             raise GoogleNotFoundError(f"Review '{review_id}' not found under '{full_key}'")
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         reply_payload = {
             "comment": reply_text,
             "updateTime": now_iso,
@@ -486,7 +486,7 @@ class MockGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         access_token: str,
         account_id: str,
         topic_name: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         self._track_and_guard()
         if not access_token:
             raise GoogleAuthError("Access token required")

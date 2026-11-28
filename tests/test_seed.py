@@ -1,30 +1,28 @@
 """Tests for Database Seeding Script (scripts/seed.py)."""
-import os
 from pathlib import Path
+
 import pytest
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from src.models.agency import Agency
+from src.models.banned_phrase import BannedPhrase
+from src.models.classification import Classification
+from src.models.edit_pair import EditPair
+from src.models.knowledge_base import KnowledgeBaseEntry
+from src.models.location import Location
+from src.models.reply import Reply
+from src.models.review import Review
+from src.models.tenant import Tenant
+from src.models.user import User
+from src.models.voice import VoiceProfile, VoiceSample
 
 from scripts.seed import (
-    seed_database,
     AGENCY_ID,
+    RAW_MOCK_REVIEWS,
     TENANT_APEX_ID,
     TENANT_CHAI_ID,
-    LOC_APEX_DOWNTOWN_ID,
-    LOC_CHAI_BANJARA_ID,
-    RAW_MOCK_REVIEWS,
+    seed_database,
 )
-from src.models.agency import Agency
-from src.models.tenant import Tenant
-from src.models.location import Location
-from src.models.voice import VoiceProfile, VoiceSample
-from src.models.knowledge_base import KnowledgeBaseEntry
-from src.models.banned_phrase import BannedPhrase
-from src.models.review import Review
-from src.models.classification import Classification
-from src.models.reply import Reply
-from src.models.edit_pair import EditPair
-from src.models.user import User
 
 
 @pytest.mark.asyncio

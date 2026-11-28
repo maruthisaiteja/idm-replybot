@@ -1,18 +1,21 @@
-from datetime import datetime
-from typing import TYPE_CHECKING, List, Optional
 import uuid
-from sqlalchemy import Boolean, DateTime, Enum as SQLEnum, ForeignKey, Integer, String, Text, UniqueConstraint
+from datetime import datetime
+from typing import TYPE_CHECKING, Optional
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
-from src.models.base import TenantScopedModelMixin, GUID
+from src.models.base import GUID, TenantScopedModelMixin
 from src.models.types import ReviewStatus
 
 if TYPE_CHECKING:
-    from src.models.tenant import Tenant
-    from src.models.location import Location
     from src.models.classification import Classification
-    from src.models.reply import Reply
     from src.models.edit_pair import EditPair
+    from src.models.location import Location
+    from src.models.reply import Reply
+    from src.models.tenant import Tenant
 
 class Review(Base, TenantScopedModelMixin):
     """
@@ -32,15 +35,15 @@ class Review(Base, TenantScopedModelMixin):
     google_review_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     reviewer_name: Mapped[str] = mapped_column(String(255), nullable=False)
     reviewer_display_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    reviewer_photo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    reviewer_photo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     star_rating: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
-    comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_starred_only: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     has_existing_reply: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     customer_edited_after_publish: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     review_created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    review_updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     status: Mapped[ReviewStatus] = mapped_column(
         SQLEnum(ReviewStatus, native_enum=False, length=50),
@@ -55,10 +58,10 @@ class Review(Base, TenantScopedModelMixin):
     classification: Mapped[Optional["Classification"]] = relationship(
         "Classification", back_populates="review", uselist=False, cascade="all, delete-orphan"
     )
-    replies: Mapped[List["Reply"]] = relationship(
+    replies: Mapped[list["Reply"]] = relationship(
         "Reply", back_populates="review", cascade="all, delete-orphan", order_by="Reply.created_at.desc()"
     )
-    edit_pairs: Mapped[List["EditPair"]] = relationship(
+    edit_pairs: Mapped[list["EditPair"]] = relationship(
         "EditPair", back_populates="review", cascade="all, delete-orphan"
     )
 

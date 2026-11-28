@@ -1,11 +1,13 @@
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
+
 from sqlalchemy import DateTime, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.types import TypeDecorator, CHAR
-from src.core.database import Base
+from sqlalchemy.types import CHAR, TypeDecorator
+
 from src.core.tenant import TenantScopedMixin
+
 
 class GUID(TypeDecorator):
     """Platform-independent GUID/UUID type.
@@ -42,13 +44,13 @@ class BaseModelMixin:
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         server_default=func.now(),
         nullable=False,
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
+        default=lambda: datetime.now(UTC),
         onupdate=func.now(),
         server_default=func.now(),
         nullable=False,

@@ -1,13 +1,11 @@
 import asyncio
-from datetime import datetime, timezone
 import logging
-import sys
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 from src.core.config import settings
 from src.core.database import Base, SyncSessionLocal, sync_engine
 from src.models.agency import Agency
-from src.models.audit_log import AuditLog
 from src.models.banned_phrase import BannedPhrase
 from src.models.knowledge_base import KnowledgeBaseEntry
 from src.models.location import Location
@@ -26,7 +24,7 @@ from src.services.publishing_service import get_publishing_service
 logger = logging.getLogger(__name__)
 
 _cycle_lock = asyncio.Lock()
-_status_snapshot: Dict[str, Any] = {
+_status_snapshot: dict[str, Any] = {
     "enabled": settings.ENABLE_BACKGROUND_AUTOMATION,
     "running": False,
     "started_at": None,
@@ -40,7 +38,7 @@ _status_snapshot: Dict[str, Any] = {
 }
 
 
-def get_automation_status_snapshot() -> Dict[str, Any]:
+def get_automation_status_snapshot() -> dict[str, Any]:
     return dict(_status_snapshot)
 
 
@@ -184,16 +182,16 @@ def bootstrap_database() -> None:
         db.close()
 
 
-def _execute_sync_cycle(poll_google: bool) -> Dict[str, Any]:
+def _execute_sync_cycle(poll_google: bool) -> dict[str, Any]:
     db = SyncSessionLocal()
     orchestrated = 0
     poll_results = []
     publish_result = None
-    google_err: Optional[str] = None
+    google_err: str | None = None
     try:
         # 1. Poll active locations from Google Business Profile if scheduled
         if poll_google:
-            locations = db.query(Location).filter(Location.is_active == True).all()
+            locations = db.query(Location).filter(Location.is_active.is_(True)).all()
             if locations:
                 ing = IngestionService(get_google_client())
                 for loc in locations:
@@ -237,10 +235,10 @@ def _execute_sync_cycle(poll_google: bool) -> Dict[str, Any]:
     }
 
 
-async def run_single_automation_cycle(poll_google: bool = False) -> Dict[str, Any]:
+async def run_single_automation_cycle(poll_google: bool = False) -> dict[str, Any]:
     async with _cycle_lock:
         result = await asyncio.to_thread(_execute_sync_cycle, poll_google)
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         _status_snapshot["last_tick_at"] = now_iso
         _status_snapshot["cycle_count"] += 1
         _status_snapshot["last_publish_result"] = result.get("publish_result")
@@ -253,7 +251,7 @@ async def run_single_automation_cycle(poll_google: bool = False) -> Dict[str, An
 async def run_automation_loop() -> None:
     """Periodic background loop running inside FastAPI lifespan."""
     _status_snapshot["running"] = True
-    _status_snapshot["started_at"] = datetime.now(timezone.utc).isoformat()
+    _status_snapshot["started_at"] = datetime.now(UTC).isoformat()
     last_poll_ts = 0.0
     logger.info(
         "Started embedded automation runner (publish=%ds, poll=%ds)",

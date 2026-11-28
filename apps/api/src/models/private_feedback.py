@@ -1,10 +1,14 @@
-from datetime import datetime, timezone
-from typing import Optional
 import uuid
+from typing import TYPE_CHECKING
+
 from sqlalchemy import ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
 from src.models.base import GUID, TenantScopedModelMixin
+
+if TYPE_CHECKING:
+    from src.models.qr_campaign import QRCampaign
 
 
 class PrivateFeedback(TenantScopedModelMixin, Base):
@@ -20,15 +24,15 @@ class PrivateFeedback(TenantScopedModelMixin, Base):
         nullable=False,
         index=True,
     )
-    customer_name: Mapped[Optional[str]] = mapped_column(
+    customer_name: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
     )
-    customer_phone: Mapped[Optional[str]] = mapped_column(
+    customer_phone: Mapped[str | None] = mapped_column(
         String(32),
         nullable=True,
     )
-    customer_email: Mapped[Optional[str]] = mapped_column(
+    customer_email: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
     )
@@ -45,7 +49,7 @@ class PrivateFeedback(TenantScopedModelMixin, Base):
         default="new",
         nullable=False,
     )  # 'new', 'contacted', 'resolved'
-    resolution_notes: Mapped[Optional[str]] = mapped_column(
+    resolution_notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
     )

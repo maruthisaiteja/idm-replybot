@@ -1,7 +1,8 @@
-from datetime import datetime, timedelta, timezone
-from enum import Enum
-from typing import Any, Dict, List, Optional, Union
 import uuid
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from typing import Any
+
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -9,9 +10,10 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from src.core.config import settings
 from src.core.database import get_sync_db
-from src.core.tenant import set_current_tenant_id, TenantAccessDeniedError
+from src.core.tenant import set_current_tenant_id
 
-class UserRole(str, Enum):
+
+class UserRole(StrEnum):
     AGENCY_ADMIN = "agency_admin"
     AGENCY_MEMBER = "agency_member"
     CLIENT_VIEWER = "client_viewer"
@@ -20,23 +22,23 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 class TokenPayload(BaseModel):
     sub: str  # User ID
-    agency_id: Optional[str] = None
-    tenant_id: Optional[str] = None  # Populated if client_viewer
+    agency_id: str | None = None
+    tenant_id: str | None = None  # Populated if client_viewer
     role: UserRole
     exp: int
 
 def create_access_token(
-    user_id: Union[uuid.UUID, str],
+    user_id: uuid.UUID | str,
     role: UserRole,
-    agency_id: Optional[Union[uuid.UUID, str]] = None,
-    tenant_id: Optional[Union[uuid.UUID, str]] = None,
-    expires_delta: Optional[timedelta] = None,
+    agency_id: uuid.UUID | str | None = None,
+    tenant_id: uuid.UUID | str | None = None,
+    expires_delta: timedelta | None = None,
 ) -> str:
     """Generate signed JWT access token containing identity and role claims."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
-    
-    payload: Dict[str, Any] = {
+
+    payload: dict[str, Any] = {
         "sub": str(user_id),
         "role": role.value,
         "agency_id": str(agency_id) if agency_id else None,
@@ -51,18 +53,18 @@ def decode_access_token(token: str) -> TokenPayload:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         return TokenPayload(**payload)
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token signature has expired",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from exc
     except (jwt.InvalidTokenError, Exception) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid authentication token: {str(exc)}",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from exc
 
 def get_current_token_payload(token: str = Depends(oauth2_scheme)) -> TokenPayload:
     """FastAPI dependency extracting token claims."""
@@ -95,7 +97,7 @@ def require_tenant_access(
     Also sets the tenant context variable for downstream DB operations.
     """
     requested_tenant_str = str(tenant_id)
-    
+
     if payload.role == UserRole.CLIENT_VIEWER:
         if payload.tenant_id != requested_tenant_str:
             raise HTTPException(

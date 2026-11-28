@@ -1,6 +1,8 @@
-from typing import TYPE_CHECKING, Any, Dict, List
+from typing import TYPE_CHECKING, Any
+
 from sqlalchemy import JSON, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
 from src.models.base import BaseModelMixin
 
@@ -16,14 +18,14 @@ class Agency(Base, BaseModelMixin):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
-    settings: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
 
     # Relationships
-    users: Mapped[List["User"]] = relationship(
+    users: Mapped[list["User"]] = relationship(
         "User", back_populates="agency", cascade="all, delete-orphan"
     )
-    tenants: Mapped[List["Tenant"]] = relationship(
+    tenants: Mapped[list["Tenant"]] = relationship(
         "Tenant", back_populates="agency", cascade="all, delete-orphan"
     )
 

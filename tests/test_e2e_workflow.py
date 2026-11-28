@@ -14,20 +14,14 @@ Validates complete business lifecycles:
    Worker skips publishing immediately -> Recovery when disengaged.
 """
 
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
-import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-
-from apps.worker.src.tasks.publishing_tasks import (
-    check_and_publish_scheduled_replies,
-    publish_single_reply,
-)
 from src.core.auth import UserRole
 from src.core.database import Base, get_sync_db
 from src.core.security import encrypt_token
@@ -43,15 +37,17 @@ from src.models.tenant import Tenant
 from src.models.types import ReplyStatus, ReviewStatus, Sentiment
 from src.models.user import User
 from src.services.google_service import (
-    reset_mock_google_client,
     get_google_client,
-    decode_oauth_state,
-    encode_oauth_state,
+    reset_mock_google_client,
 )
 from src.services.kill_switch_service import get_kill_switch_service
 from src.services.notification_service import get_notification_dispatcher
 from src.services.pipeline_orchestrator import PipelineOrchestrator
 from src.services.publishing_service import PublishingService, get_publishing_service
+
+from apps.worker.src.tasks.publishing_tasks import (
+    check_and_publish_scheduled_replies,
+)
 
 
 def get_gbp_reply(mock_client, account_id: str, location_id: str, review_id: str):
@@ -204,7 +200,7 @@ def test_e2e_full_publishing_workflow(client, db_session, test_hierarchy):
         star_rating=5,
         comment="The wood-fired pizza and craft cocktails were incredible! Elena took wonderful care of our table.",
         status=ReviewStatus.NEW,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
     )
     db_session.add(review)
     db_session.commit()
@@ -232,7 +228,7 @@ def test_e2e_full_publishing_workflow(client, db_session, test_hierarchy):
     assert reply.critic_score >= 8.0
 
     # Step 6: Celery Publish Execution (advance scheduled_for to make due now)
-    reply.scheduled_for = datetime.now(timezone.utc) - timedelta(seconds=1)
+    reply.scheduled_for = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
 
     patch_target = (
@@ -322,7 +318,7 @@ def test_e2e_hold_queue_workflow(client, db_session, test_hierarchy):
         star_rating=1,
         comment="Worst dinner ever. Severe food poisoning sent me to hospital, contacting my lawyer to sue your business!",
         status=ReviewStatus.NEW,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
     )
     db_session.add(adv_review)
     db_session.commit()
@@ -446,12 +442,12 @@ def test_e2e_kill_switch_workflow(client, db_session, test_hierarchy):
         star_rating=5,
         comment="Great pasta and cozy vibe!",
         status=ReviewStatus.SCHEDULED,
-        review_created_at=datetime.now(timezone.utc),
+        review_created_at=datetime.now(UTC),
     )
     db_session.add(review)
     db_session.flush()
 
-    past_time = datetime.now(timezone.utc) - timedelta(minutes=10)
+    past_time = datetime.now(UTC) - timedelta(minutes=10)
     reply = Reply(
         tenant_id=tenant.id,
         review_id=review.id,
@@ -549,7 +545,7 @@ def test_e2e_tenant_scoped_kill_switch_isolation(client, db_session, test_hierar
     db_session.add_all([loc_a, loc_b])
     db_session.flush()
 
-    past_time = datetime.now(timezone.utc) - timedelta(minutes=5)
+    past_time = datetime.now(UTC) - timedelta(minutes=5)
     # Seed reviews in mock_google
     mock_google.reviews.setdefault("accounts/kill-a/locations/loc-a", {})["rev-a"] = {
         "reviewId": "rev-a",

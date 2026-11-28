@@ -1,24 +1,31 @@
 import logging
 import random
 import time
-from typing import Any, Dict, Optional
 import uuid
+from typing import TYPE_CHECKING, Any
+
 from celery import shared_task
+from replypilot_google.client_interface import GoogleRateLimitError
 
-from replypilot_google.client_interface import GoogleRateLimitError, GoogleAPIError
-
-try:
+if TYPE_CHECKING:
     from src.core.database import SyncSessionLocal
     from src.models.location import Location
-    from src.models.google_connection import GoogleConnection
-    from src.services.google_service import GoogleService, get_google_client
+    from src.models.types import ReviewStatus
+    from src.services.google_service import get_google_client
     from src.services.ingestion_service import IngestionService
-except ImportError:
-    from apps.api.src.core.database import SyncSessionLocal
-    from apps.api.src.models.location import Location
-    from apps.api.src.models.google_connection import GoogleConnection
-    from apps.api.src.services.google_service import GoogleService, get_google_client
-    from apps.api.src.services.ingestion_service import IngestionService
+else:
+    try:
+        from src.core.database import SyncSessionLocal
+        from src.models.location import Location
+        from src.models.types import ReviewStatus
+        from src.services.google_service import get_google_client
+        from src.services.ingestion_service import IngestionService
+    except ImportError:
+        from apps.api.src.core.database import SyncSessionLocal
+        from apps.api.src.models.location import Location
+        from apps.api.src.models.types import ReviewStatus
+        from apps.api.src.services.google_service import get_google_client
+        from apps.api.src.services.ingestion_service import IngestionService
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +39,9 @@ logger = logging.getLogger(__name__)
 def poll_location_reviews(
     self,
     location_id: str,
-    tenant_id: Optional[str] = None,
+    tenant_id: str | None = None,
     jitter_max_seconds: float = 0.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Celery task: Periodic review polling for a single location.
     - Applies randomized jitter to avoid thundering herd spikes.
@@ -61,7 +68,7 @@ def poll_location_reviews(
             retry_count + 1,
             backoff_countdown,
         )
-        raise self.retry(exc=exc, countdown=backoff_countdown)
+        raise self.retry(exc=exc, countdown=backoff_countdown) from exc
     except Exception as exc:
         logger.error("Error polling reviews for location %s: %s", location_id, exc)
         db.rollback()
@@ -79,8 +86,8 @@ def poll_location_reviews(
 def backfill_location_reviews(
     self,
     location_id: str,
-    tenant_id: Optional[str] = None,
-) -> Dict[str, Any]:
+    tenant_id: str | None = None,
+) -> dict[str, Any]:
     """
     Celery task: Historical backfill triggered upon location connect.
     Ingests all existing reviews, extracts voice samples from owner replies,
@@ -102,7 +109,7 @@ def backfill_location_reviews(
             backoff_countdown,
             retry_count + 1,
         )
-        raise self.retry(exc=exc, countdown=backoff_countdown)
+        raise self.retry(exc=exc, countdown=backoff_countdown) from exc
     except Exception as exc:
         logger.exception("Historical backfill failed for location %s: %s", location_id, exc)
         db.rollback()
@@ -119,9 +126,9 @@ def backfill_location_reviews(
 def process_pubsub_event(
     self,
     location_id: str,
-    review_data: Dict[str, Any],
+    review_data: dict[str, Any],
     event_type: str = "NEW_REVIEW",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Celery task: Asynchronously process an incoming Google Cloud Pub/Sub
     review notification event.
@@ -148,10 +155,15 @@ def process_pubsub_event(
             event_type=event_type,
         )
         if action in ["created", "updated"] and review.status not in [ReviewStatus.ALREADY_REPLIED, ReviewStatus.HELD]:
-            try:
+            if TYPE_CHECKING:
                 from src.services.pipeline_orchestrator import get_pipeline_orchestrator
-            except ImportError:
-                from apps.api.src.services.pipeline_orchestrator import get_pipeline_orchestrator
+            else:
+                try:
+                    from src.services.pipeline_orchestrator import get_pipeline_orchestrator
+                except ImportError:
+                    from apps.api.src.services.pipeline_orchestrator import (
+                        get_pipeline_orchestrator,
+                    )
             try:
                 orchestrator = get_pipeline_orchestrator()
                 orchestrator.orchestrate_review(review, db=db)

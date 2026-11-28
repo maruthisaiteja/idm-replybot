@@ -1,9 +1,10 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 
 class GoogleAPIError(Exception):
     """Base exception for Google Business Profile API errors."""
-    def __init__(self, message: str, status_code: int = 500, error_details: Optional[Dict[str, Any]] = None):
+    def __init__(self, message: str, status_code: int = 500, error_details: dict[str, Any] | None = None):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
@@ -11,7 +12,7 @@ class GoogleAPIError(Exception):
 
 class GoogleAuthError(GoogleAPIError):
     """Raised when token exchange or authentication fails."""
-    def __init__(self, message: str = "Invalid or expired Google OAuth credentials", error_details: Optional[Dict[str, Any]] = None):
+    def __init__(self, message: str = "Invalid or expired Google OAuth credentials", error_details: dict[str, Any] | None = None):
         super().__init__(message, status_code=401, error_details=error_details)
 
 class GoogleRateLimitError(GoogleAPIError):
@@ -38,17 +39,17 @@ class IGoogleBusinessProfileClient(ABC):
         pass
 
     @abstractmethod
-    def exchange_code(self, code: str, redirect_uri: str) -> Dict[str, Any]:
+    def exchange_code(self, code: str, redirect_uri: str) -> dict[str, Any]:
         """Exchange authorization code for access and refresh tokens."""
         pass
 
     @abstractmethod
-    def refresh_token(self, refresh_token: str) -> Dict[str, Any]:
+    def refresh_token(self, refresh_token: str) -> dict[str, Any]:
         """Use refresh token to acquire a fresh access token."""
         pass
 
     @abstractmethod
-    def list_accounts(self, access_token: str) -> List[Dict[str, Any]]:
+    def list_accounts(self, access_token: str) -> list[dict[str, Any]]:
         """List Google Business Profile accounts accessible by the token."""
         pass
 
@@ -58,8 +59,8 @@ class IGoogleBusinessProfileClient(ABC):
         access_token: str,
         account_id: str,
         page_size: int = 100,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         """List locations under a specific Google Business Profile account."""
         pass
 
@@ -70,8 +71,8 @@ class IGoogleBusinessProfileClient(ABC):
         account_id: str,
         location_id: str,
         page_size: int = 50,
-        page_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
         """List customer reviews for a location with pagination."""
         pass
 
@@ -82,7 +83,7 @@ class IGoogleBusinessProfileClient(ABC):
         account_id: str,
         location_id: str,
         review_id: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Retrieve single review details."""
         pass
 
@@ -94,7 +95,7 @@ class IGoogleBusinessProfileClient(ABC):
         location_id: str,
         review_id: str,
         reply_text: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Create or update a reply to a review."""
         pass
 
@@ -115,6 +116,6 @@ class IGoogleBusinessProfileClient(ABC):
         access_token: str,
         account_id: str,
         topic_name: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Configure Cloud Pub/Sub notification settings for new/updated reviews."""
         pass

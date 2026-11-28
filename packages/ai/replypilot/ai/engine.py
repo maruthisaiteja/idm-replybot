@@ -1,18 +1,18 @@
 """AI engine interface and mock implementation."""
-from typing import Any, Dict, Optional
 import os
+from typing import Any
 
 
 class AIEngine:
     """Core AI engine for review classification, reply generation, and critique."""
 
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.getenv("ANTHROPIC_API_KEY")
         self.model_classify = os.getenv("MODEL_CLASSIFY", "claude-3-5-haiku-20241022")
         self.model_generate = os.getenv("MODEL_GENERATE", "claude-3-5-sonnet-20241022")
         self.model_critic = os.getenv("MODEL_CRITIC", "claude-3-5-sonnet-20241022")
 
-    def classify_review(self, review_text: str, star_rating: int) -> Dict[str, Any]:
+    def classify_review(self, review_text: str, star_rating: int) -> dict[str, Any]:
         """Classify review sentiment and detect key issues."""
         sentiment = "positive" if star_rating >= 4 else ("neutral" if star_rating == 3 else "negative")
         return {
@@ -42,7 +42,7 @@ class AIEngine:
             f"Please reach out directly so we can make things right."
         )
 
-    def critique_reply(self, review_text: str, generated_reply: str) -> Dict[str, Any]:
+    def critique_reply(self, review_text: str, generated_reply: str) -> dict[str, Any]:
         """Evaluate generated reply for quality, similarity, and hallucination."""
         return {
             "approved": True,

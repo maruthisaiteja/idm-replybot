@@ -1,19 +1,17 @@
 import json
 import logging
-from typing import Any, Dict, List, Optional
 import uuid
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from replypilot_ai.provider import get_llm_provider
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.core.tenant import get_current_tenant_id
-from src.models.location import Location
 from src.models.private_feedback import PrivateFeedback
 from src.models.qr_campaign import QRCampaign
 from src.models.tenant import Tenant
-from replypilot_ai.provider import get_llm_provider
 
 logger = logging.getLogger(__name__)
 
@@ -27,50 +25,50 @@ router = APIRouter(prefix="", tags=["Smart QR & Review Acquisition"])
 class QRCampaignCreate(BaseModel):
     title: str = Field(..., max_length=255)
     slug: str = Field(..., max_length=64)
-    location_id: Optional[uuid.UUID] = None
+    location_id: uuid.UUID | None = None
     target_type: str = "google_review"
-    google_place_id: Optional[str] = None
-    google_review_url: Optional[str] = None
+    google_place_id: str | None = None
+    google_review_url: str | None = None
     min_public_rating: int = 4
     theme_color: str = "#2563eb"
     call_to_action: str = "Scan to rate your experience & share your feedback"
 
 
 class QRCampaignUpdate(BaseModel):
-    title: Optional[str] = None
-    target_type: Optional[str] = None
-    google_place_id: Optional[str] = None
-    google_review_url: Optional[str] = None
-    min_public_rating: Optional[int] = None
-    theme_color: Optional[str] = None
-    call_to_action: Optional[str] = None
-    is_active: Optional[bool] = None
+    title: str | None = None
+    target_type: str | None = None
+    google_place_id: str | None = None
+    google_review_url: str | None = None
+    min_public_rating: int | None = None
+    theme_color: str | None = None
+    call_to_action: str | None = None
+    is_active: bool | None = None
 
 
 class CustomerAIGenerateRequest(BaseModel):
     star_rating: int = 5
-    selected_tags: List[str] = Field(default_factory=list)
-    customer_notes: Optional[str] = None
+    selected_tags: list[str] = Field(default_factory=list)
+    customer_notes: str | None = None
 
 
 class PrivateFeedbackCreate(BaseModel):
     star_rating: int = Field(..., ge=1, le=3)
     feedback_text: str = Field(..., min_length=3)
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
-    customer_email: Optional[str] = None
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    customer_email: str | None = None
 
 
 class FeedbackStatusUpdate(BaseModel):
     status: str = Field(..., description="new, in_progress, resolved")
-    resolution_notes: Optional[str] = None
+    resolution_notes: str | None = None
 
 
 # ------------------------------------------------------------------------------
 # Helper Formatters
 # ------------------------------------------------------------------------------
 
-def _format_campaign(camp: QRCampaign, host_url: str = "http://localhost:3000") -> Dict[str, Any]:
+def _format_campaign(camp: QRCampaign, host_url: str = "http://localhost:3000") -> dict[str, Any]:
     qr_url = f"{host_url}/r/{camp.slug}"
     return {
         "id": str(camp.id),
@@ -95,7 +93,7 @@ def _format_campaign(camp: QRCampaign, host_url: str = "http://localhost:3000") 
     }
 
 
-def _format_feedback(fb: PrivateFeedback) -> Dict[str, Any]:
+def _format_feedback(fb: PrivateFeedback) -> dict[str, Any]:
     return {
         "id": str(fb.id),
         "tenant_id": str(fb.tenant_id),
@@ -124,7 +122,7 @@ async def resolve_qr_campaign(
     Public resolver when customer scans physical standee or taps NFC card.
     Increments scans_count and returns business profile context for mobile app.
     """
-    campaign = db.query(QRCampaign).filter(QRCampaign.slug == slug, QRCampaign.is_active == True).first()
+    campaign = db.query(QRCampaign).filter(QRCampaign.slug == slug, QRCampaign.is_active.is_(True)).first()
     if not campaign:
         raise HTTPException(status_code=404, detail="QR campaign not found or inactive")
 
@@ -277,7 +275,7 @@ async def record_positive_click(
 
 @router.get("/qr/campaigns")
 async def list_campaigns(
-    tenant_id: Optional[uuid.UUID] = Query(None),
+    tenant_id: uuid.UUID | None = Query(None),
     db: Session = Depends(get_sync_db),
 ):
     """List all QR campaigns for the active tenant."""
@@ -292,7 +290,7 @@ async def list_campaigns(
 @router.post("/qr/campaigns")
 async def create_campaign(
     camp_in: QRCampaignCreate,
-    tenant_id: Optional[uuid.UUID] = Query(None),
+    tenant_id: uuid.UUID | None = Query(None),
     db: Session = Depends(get_sync_db),
 ):
     """Create a new dynamic QR campaign."""
@@ -360,8 +358,8 @@ async def delete_campaign(
 
 @router.get("/qr/feedbacks")
 async def list_private_feedbacks(
-    tenant_id: Optional[uuid.UUID] = Query(None),
-    status_filter: Optional[str] = Query(None),
+    tenant_id: uuid.UUID | None = Query(None),
+    status_filter: str | None = Query(None),
     db: Session = Depends(get_sync_db),
 ):
     """List intercepted private feedback (1-3 stars) for agency dashboard."""

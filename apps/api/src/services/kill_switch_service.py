@@ -1,7 +1,7 @@
 import logging
 import threading
-from typing import Any, Dict, Optional, Union
 import uuid
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ class KillSwitchService:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._global_halt: bool = False
-        self._tenant_halts: Dict[str, bool] = {}
+        self._tenant_halts: dict[str, bool] = {}
 
     def is_global_halted(self) -> bool:
         """Check if global kill-switch is active."""
@@ -31,13 +31,13 @@ class KillSwitchService:
             logger.warning("Kill switch: GLOBAL HALT set to %s", self._global_halt)
             return self._global_halt
 
-    def is_tenant_halted(self, tenant_id: Union[str, uuid.UUID]) -> bool:
+    def is_tenant_halted(self, tenant_id: str | uuid.UUID) -> bool:
         """Check if kill-switch is active for a specific tenant."""
         with self._lock:
             tid = str(tenant_id)
             return self._tenant_halts.get(tid, False)
 
-    def set_tenant_halt(self, tenant_id: Union[str, uuid.UUID], halt: bool) -> bool:
+    def set_tenant_halt(self, tenant_id: str | uuid.UUID, halt: bool) -> bool:
         """Toggle kill switch for a specific tenant."""
         with self._lock:
             tid = str(tenant_id)
@@ -45,7 +45,7 @@ class KillSwitchService:
             logger.warning("Kill switch: Tenant %s HALT set to %s", tid, halt)
             return self._tenant_halts[tid]
 
-    def is_halted(self, tenant_id: Optional[Union[str, uuid.UUID]] = None) -> bool:
+    def is_halted(self, tenant_id: str | uuid.UUID | None = None) -> bool:
         """
         Check if publishing is blocked either globally or for a specific tenant.
         """
@@ -56,7 +56,7 @@ class KillSwitchService:
                 return self._tenant_halts.get(str(tenant_id), False)
             return False
 
-    def get_status(self) -> Dict[str, Any]:
+    def get_status(self) -> dict[str, Any]:
         """Return current status of global and per-tenant kill switches."""
         with self._lock:
             return {

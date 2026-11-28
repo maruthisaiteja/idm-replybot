@@ -1,9 +1,11 @@
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
 import uuid
-from sqlalchemy import Boolean, ForeignKey, JSON, String
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import JSON, Boolean, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
-from src.models.base import BaseModelMixin, GUID
+from src.models.base import GUID, BaseModelMixin
 
 if TYPE_CHECKING:
     from src.models.agency import Agency
@@ -26,13 +28,13 @@ class Tenant(Base, BaseModelMixin):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
-    industry: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(100), nullable=True)
     timezone: Mapped[str] = mapped_column(String(50), default="UTC", nullable=False)
-    website: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    website: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    
+
     # Tenant automation rules & thresholds
-    settings: Mapped[Dict[str, Any]] = mapped_column(
+    settings: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         default=lambda: {
             "mode": "auto_all",
@@ -54,13 +56,13 @@ class Tenant(Base, BaseModelMixin):
 
     # Relationships
     agency: Mapped["Agency"] = relationship("Agency", back_populates="tenants")
-    google_connections: Mapped[List["GoogleConnection"]] = relationship(
+    google_connections: Mapped[list["GoogleConnection"]] = relationship(
         "GoogleConnection", back_populates="tenant", cascade="all, delete-orphan"
     )
-    locations: Mapped[List["Location"]] = relationship(
+    locations: Mapped[list["Location"]] = relationship(
         "Location", back_populates="tenant", cascade="all, delete-orphan"
     )
-    voice_profiles: Mapped[List["VoiceProfile"]] = relationship(
+    voice_profiles: Mapped[list["VoiceProfile"]] = relationship(
         "VoiceProfile", back_populates="tenant", cascade="all, delete-orphan"
     )
 

@@ -1,12 +1,10 @@
-from datetime import datetime, timezone
 import logging
-from typing import Any, Dict, Optional
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.models.edit_pair import EditPair
 from src.models.location import Location
@@ -42,16 +40,16 @@ def _calculate_levenshtein(s1: str, s2: str) -> int:
 
 class ReplyEditPayload(BaseModel):
     reply_text: str = Field(..., min_length=1, description="Edited reply content")
-    reason: Optional[str] = "Manual operator refinement"
+    reason: str | None = "Manual operator refinement"
     immediate: bool = False
-    editor_user_id: Optional[uuid.UUID] = None
+    editor_user_id: uuid.UUID | None = None
 
 
 class ReplySkipPayload(BaseModel):
-    reason: Optional[str] = "Operator opted to skip reply"
+    reason: str | None = "Operator opted to skip reply"
 
 
-def _format_reply_response(reply: Reply) -> Dict[str, Any]:
+def _format_reply_response(reply: Reply) -> dict[str, Any]:
     return {
         "id": str(reply.id),
         "review_id": str(reply.review_id),
@@ -107,6 +105,8 @@ async def approve_reply(
 
     tenant = db.query(Tenant).filter(Tenant.id == reply.tenant_id).first()
     location = db.query(Location).filter(Location.id == review.location_id).first()
+    if not tenant or not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant or location not found")
 
     scheduler = get_scheduler_service()
     scheduled_for = scheduler.calculate_scheduled_time(db=db, tenant=tenant, location=location)
@@ -186,6 +186,8 @@ async def edit_reply(
     # Otherwise schedule with human timing
     tenant = db.query(Tenant).filter(Tenant.id == reply.tenant_id).first()
     location = db.query(Location).filter(Location.id == review.location_id).first()
+    if not tenant or not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant or location not found")
 
     scheduler = get_scheduler_service()
     scheduled_for = scheduler.calculate_scheduled_time(db=db, tenant=tenant, location=location)
@@ -214,7 +216,7 @@ async def edit_reply(
 @router.post("/replies/{id}/skip")
 async def skip_reply(
     id: uuid.UUID,
-    payload: Optional[ReplySkipPayload] = None,
+    payload: ReplySkipPayload | None = None,
     db: Session = Depends(get_sync_db),
 ):
     """

@@ -1,30 +1,26 @@
-from datetime import datetime
 import logging
-from typing import Any, Dict, List, Optional
 import uuid
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from replypilot_ai.case_matrix import CASE_MATRIX, resolve_case
+from replypilot_ai.schemas import ClassificationResult
 from sqlalchemy.orm import Session
-
 from src.core.database import get_sync_db
 from src.core.tenant import get_current_tenant_id
 from src.models.classification import Classification
-from src.models.edit_pair import EditPair
 from src.models.reply import Reply
 from src.models.review import Review
-from src.models.types import ReplyStatus, ReviewStatus
+from src.models.types import ReviewStatus
 from src.services.pipeline_orchestrator import get_pipeline_orchestrator
 from src.services.review_status_machine import ReviewStatusMachine
-from replypilot_ai.case_matrix import CASE_MATRIX, resolve_case
-from replypilot_ai.schemas import ClassificationResult
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="", tags=["Review Management"])
 
 
-def _format_reply(reply: Reply) -> Dict[str, Any]:
+def _format_reply(reply: Reply) -> dict[str, Any]:
     return {
         "id": str(reply.id),
         "review_id": str(reply.review_id),
@@ -43,7 +39,7 @@ def _format_reply(reply: Reply) -> Dict[str, Any]:
     }
 
 
-def _format_review_detail(review: Review) -> Dict[str, Any]:
+def _format_review_detail(review: Review) -> dict[str, Any]:
     cls_data = None
     if review.classification:
         c = review.classification
@@ -54,9 +50,9 @@ def _format_review_detail(review: Review) -> Dict[str, Any]:
             rating_band="1-2" if review.star_rating <= 2 else ("3" if review.star_rating == 3 else ("4" if review.star_rating == 4 else "5")),
             has_text=bool(review.comment and review.comment.strip()),
             sentiment="very_negative" if urg_val == "critical" and mapped_sent == "negative" else ("negative" if mapped_sent == "negative" else ("mixed" if mapped_sent == "neutral" else "positive")),
-            topics=[t for t in (c.topics or []) if t in {"speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"}],
-            language=c.language if c.language in {"en", "hi", "te", "hinglish", "tenglish", "other"} else "other",
-            risk_flag=c.risk_flag if c.risk_flag in {"none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"} else "none",
+            topics=cast(list[Literal["speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"]], [t for t in (c.topics or []) if t in {"speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"}]),
+            language=cast(Literal["en", "hi", "te", "hinglish", "tenglish", "other"], c.language if c.language in {"en", "hi", "te", "hinglish", "tenglish", "other"} else "other"),
+            risk_flag=cast(Literal["none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"], c.risk_flag if c.risk_flag in {"none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"} else "none"),
             reply_mode="hold" if c.requires_human_review else "warm_detail",
         )
         resolved_code = resolve_case(ai_cls, review.comment or "", review.star_rating)
@@ -114,12 +110,12 @@ def _format_review_detail(review: Review) -> Dict[str, Any]:
 
 @router.get("/reviews")
 async def list_reviews(
-    status: Optional[str] = Query(None, description="Review status filter: held, scheduled, published, new"),
-    rating: Optional[int] = Query(None, ge=1, le=5, description="Exact star rating: 1..5"),
-    language: Optional[str] = Query(None, description="ISO language code, e.g. en, hi, te"),
-    risk_flag: Optional[str] = Query(None, description="Classification risk flag: legal_threat, abusive, none, etc."),
-    tenant_id: Optional[uuid.UUID] = Query(None),
-    location_id: Optional[uuid.UUID] = Query(None),
+    status: str | None = Query(None, description="Review status filter: held, scheduled, published, new"),
+    rating: int | None = Query(None, ge=1, le=5, description="Exact star rating: 1..5"),
+    language: str | None = Query(None, description="ISO language code, e.g. en, hi, te"),
+    risk_flag: str | None = Query(None, description="Classification risk flag: legal_threat, abusive, none, etc."),
+    tenant_id: uuid.UUID | None = Query(None),
+    location_id: uuid.UUID | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_sync_db),

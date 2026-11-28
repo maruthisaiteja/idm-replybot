@@ -57,9 +57,9 @@ from replypilot_ai.schemas import (
     parse_and_validate_classification,
 )
 from replypilot_ai.security_guardrail import (
-    PROMPT_INJECTION_PATTERNS,
     LEGAL_FAULT_PATTERNS,
     MONETARY_PROMISE_PATTERNS,
+    PROMPT_INJECTION_PATTERNS,
     SYSTEM_PROMPT_LEAK_PATTERNS,
     ReplySecurityAudit,
     audit_reply_security,
@@ -127,6 +127,19 @@ __all__ = [
     "GenerationPipelineResult",
     # Cold-Start
     "generate_cold_start_samples",
+    # Security Guardrails
+    "LEGAL_FAULT_PATTERNS",
+    "MONETARY_PROMISE_PATTERNS",
+    "PROMPT_INJECTION_PATTERNS",
+    "SYSTEM_PROMPT_LEAK_PATTERNS",
+    "ReplySecurityAudit",
+    "audit_reply_security",
+    "detect_prompt_injection",
+    "neutralize_legal_fault",
+    "neutralize_monetary_promises",
+    "neutralize_prompt_leakage",
+    "sanitize_reply",
+    "strip_unauthorized_contacts",
     # Similarity primitives
     "evaluate_reply_similarity",
     "calculate_cosine_similarity",

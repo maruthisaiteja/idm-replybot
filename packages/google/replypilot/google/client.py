@@ -1,15 +1,15 @@
 """Google client interface and mock implementation."""
-from typing import Any, Dict, List, Optional
 import os
+from typing import Any
 
 
 class GoogleClient:
     """Interface for Google Business Profile API client."""
 
-    def __init__(self, provider: Optional[str] = None):
+    def __init__(self, provider: str | None = None):
         self.provider = provider or os.getenv("GOOGLE_PROVIDER", "mock")
 
-    def fetch_reviews(self, account_id: str, location_id: str) -> List[Dict[str, Any]]:
+    def fetch_reviews(self, account_id: str, location_id: str) -> list[dict[str, Any]]:
         """Fetch reviews for a given account and location."""
         return [
             {
@@ -23,7 +23,7 @@ class GoogleClient:
 
     def publish_reply(
         self, account_id: str, location_id: str, review_id: str, reply_text: str
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Publish a reply to a review."""
         return {
             "comment": reply_text,

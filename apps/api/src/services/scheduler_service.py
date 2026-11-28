@@ -1,9 +1,8 @@
-from datetime import datetime, timedelta, timezone, date
 import logging
 import random
-from typing import Any, Dict, Optional, Union
-import uuid
 import zoneinfo
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -15,7 +14,7 @@ from src.models.types import ReplyStatus
 logger = logging.getLogger(__name__)
 
 
-def _get_timezone(tz_name: Optional[str]) -> zoneinfo.ZoneInfo:
+def _get_timezone(tz_name: str | None) -> zoneinfo.ZoneInfo:
     """Safely obtain ZoneInfo, falling back to UTC on unknown timezone names."""
     if not tz_name:
         return zoneinfo.ZoneInfo("UTC")
@@ -36,10 +35,10 @@ class SchedulerService:
     """
 
     @staticmethod
-    def extract_policy(tenant: Optional[Tenant]) -> Dict[str, Any]:
+    def extract_policy(tenant: Tenant | None) -> dict[str, Any]:
         """Extract policy values with safe fallbacks."""
         settings = (tenant.settings or {}) if tenant else {}
-        
+
         # Mode (supports both 'mode' and 'publishing_policy' keys)
         mode = settings.get("mode") or settings.get("publishing_policy") or "auto_all"
 
@@ -85,8 +84,8 @@ class SchedulerService:
         db: Session,
         tenant: Tenant,
         location: Location,
-        reference_time: Optional[datetime] = None,
-        force_delay_seconds: Optional[float] = None,
+        reference_time: datetime | None = None,
+        force_delay_seconds: float | None = None,
     ) -> datetime:
         """
         Calculate the next valid scheduled publication timestamp for a reply:
@@ -100,11 +99,11 @@ class SchedulerService:
 
         # 1. Base time
         if reference_time is None:
-            now_utc = datetime.now(timezone.utc)
+            now_utc = datetime.now(UTC)
         else:
             now_utc = reference_time
             if now_utc.tzinfo is None:
-                now_utc = now_utc.replace(tzinfo=timezone.utc)
+                now_utc = now_utc.replace(tzinfo=UTC)
 
         # 2. Add randomized delay
         min_sec = policy["min_delay_hours"] * 3600.0
@@ -131,7 +130,7 @@ class SchedulerService:
                 shifted_local = datetime(
                     local_dt.year, local_dt.month, local_dt.day, start_hour, 0, 0, tzinfo=tz
                 ) + timedelta(seconds=morning_offset)
-                return shifted_local.astimezone(timezone.utc)
+                return shifted_local.astimezone(UTC)
 
             if cur_hour >= end_hour:
                 # At or past end hour: shift to next day's morning active window
@@ -141,7 +140,7 @@ class SchedulerService:
                 shifted_local = datetime(
                     next_day.year, next_day.month, next_day.day, start_hour, 0, 0, tzinfo=tz
                 ) + timedelta(seconds=morning_offset)
-                return shifted_local.astimezone(timezone.utc)
+                return shifted_local.astimezone(UTC)
 
             return dt_utc
 
@@ -157,8 +156,8 @@ class SchedulerService:
                 candidate_local.year, candidate_local.month, candidate_local.day, 0, 0, 0, tzinfo=tz
             )
             end_of_day_local = start_of_day_local + timedelta(days=1)
-            start_utc = start_of_day_local.astimezone(timezone.utc)
-            end_utc = end_of_day_local.astimezone(timezone.utc)
+            start_utc = start_of_day_local.astimezone(UTC)
+            end_utc = end_of_day_local.astimezone(UTC)
 
             time_filter = or_(
                 and_(Reply.scheduled_for >= start_utc, Reply.scheduled_for < end_utc),
@@ -189,7 +188,7 @@ class SchedulerService:
             next_day = candidate_local.date() + timedelta(days=1)
             candidate_utc = datetime(
                 next_day.year, next_day.month, next_day.day, start_hour, 0, 0, tzinfo=tz
-            ).astimezone(timezone.utc) + timedelta(seconds=random.uniform(60, 1800))
+            ).astimezone(UTC) + timedelta(seconds=random.uniform(60, 1800))
 
         # 5. Check Burst Limit (max N per 10 minutes)
         burst_limit = policy["burst_limit"]
