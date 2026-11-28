@@ -2,7 +2,11 @@
 
 import React, { useState } from "react";
 import { useTenant } from "../../../context/TenantContext";
-import { simulateVoicePlaygroundReply, PlaygroundSimulationResult } from "../../../lib/api";
+import {
+  simulateVoicePlaygroundReply,
+  testVoicePipelineApi,
+  PlaygroundSimulationResult,
+} from "../../../lib/api";
 import {
   Sparkles,
   Star,
@@ -30,6 +34,7 @@ export default function VoicePlaygroundPage() {
   const [language, setLanguage] = useState<string>("en");
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [latencyMs, setLatencyMs] = useState<number>(420);
   const [simulationResult, setSimulationResult] = useState<PlaygroundSimulationResult | null>(
     () => simulateVoicePlaygroundReply(5, "Samantha Reed", reviewText, "en", activeTenant.name)
   );
@@ -102,19 +107,31 @@ export default function VoicePlaygroundPage() {
     runTestPipeline(p.stars, p.name, p.text, p.lang);
   };
 
-  const runTestPipeline = (
+  const runTestPipeline = async (
     stars: number = starRating,
     name: string = reviewerName,
     text: string = reviewText,
     lang: string = language
   ) => {
     setIsLoading(true);
-    setTimeout(() => {
-      const res = simulateVoicePlaygroundReply(stars, name, text, lang, activeTenant.name);
-      setSimulationResult(res);
+    const started = Date.now();
+    try {
+      const liveRes = await testVoicePipelineApi(activeTenant.id, {
+        star_rating: stars,
+        reviewer_name: name || "Customer",
+        review_text: text,
+      });
+      setSimulationResult(liveRes);
+      setLatencyMs(Date.now() - started);
+      addToast("Live Gemini 3-stage AI pipeline completed!", "success");
+    } catch {
+      const fallbackRes = simulateVoicePlaygroundReply(stars, name, text, lang, activeTenant.name);
+      setSimulationResult(fallbackRes);
+      setLatencyMs(Date.now() - started);
+      addToast("Executed offline simulator (live backend unreachable)", "warning");
+    } finally {
       setIsLoading(false);
-      addToast("AI Pipeline execution completed across 3 stages", "info");
-    }, 450);
+    }
   };
 
   const handleCopyReply = () => {
@@ -293,7 +310,7 @@ export default function VoicePlaygroundPage() {
                     Length: {simulationResult.generated_reply.split(/\s+/).length} words ·{" "}
                     {simulationResult.generated_reply.length} chars
                   </span>
-                  <span>Execution Latency: ~420ms</span>
+                  <span>Execution Latency: {latencyMs}ms</span>
                 </div>
               </div>
 

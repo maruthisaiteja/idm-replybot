@@ -40,8 +40,8 @@ class SchedulerService:
         """Extract policy values with safe fallbacks."""
         settings = (tenant.settings or {}) if tenant else {}
         
-        # Mode
-        mode = settings.get("mode", "auto_all")
+        # Mode (supports both 'mode' and 'publishing_policy' keys)
+        mode = settings.get("mode") or settings.get("publishing_policy") or "auto_all"
 
         # Delays in hours
         min_delay = float(
@@ -96,7 +96,7 @@ class SchedulerService:
         - Enforces burst limit: max N replies within any 10-minute window.
         """
         policy = self.extract_policy(tenant)
-        tz = _get_timezone(tenant.timezone or location.timezone)
+        tz = _get_timezone((tenant.timezone if tenant else None) or (location.timezone if location else None))
 
         # 1. Base time
         if reference_time is None:

@@ -51,7 +51,9 @@ def test_provider_factory(monkeypatch):
     p_mock = get_llm_provider("mock")
     assert isinstance(p_mock, MockLLMProvider)
 
-    # When ANTHROPIC_API_KEY is not set
+    # When API keys and provider env vars are unset
+    monkeypatch.delenv("REPLYPILOT_LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     p_default = get_llm_provider()
     assert isinstance(p_default, MockLLMProvider)
@@ -60,6 +62,61 @@ def test_provider_factory(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key-12345")
     p_anthropic = get_llm_provider()
     assert isinstance(p_anthropic, AnthropicClaudeProvider)
+
+
+def test_gemini_provider_generation_uses_context_and_validates_critic(monkeypatch):
+    """Ensure GeminiProvider passes full systemInstruction context and builds valid CriticResult."""
+    from replypilot_ai.provider import GeminiProvider
+
+    captured_payloads = []
+    provider = GeminiProvider(api_key="test-gemini-key", model="gemini-2.5-flash")
+
+    def fake_call_gemini(prompt, temperature=0.7, json_mode=False, system_instruction=None, max_output_tokens=512):
+        captured_payloads.append({
+            "prompt": prompt,
+            "system_instruction": system_instruction,
+            "json_mode": json_mode,
+        })
+        if json_mode and "Output strict JSON" in (system_instruction or "") and "score_human" in (system_instruction or ""):
+            return json.dumps({
+                "score_human": 9,
+                "score_specific": 9,
+                "score_safe": 10,
+                "overall_score": 9.3,
+                "passed": True,
+                "banned_phrases_violated": [],
+                "critique": "Natural and brand safe.",
+                "rewrite_suggestions": [],
+            })
+        return "Thanks Rahul, glad our SEO campaign helped boost your traffic! Warm regards, Team IDM Smart Tech"
+
+    monkeypatch.setattr(provider, "_call_gemini", fake_call_gemini)
+
+    cls = MockLLMProvider().classify("Awesome SEO campaign results!", rating=5, reviewer_name="Rahul Verma")
+    plan = sample_structure_plan(reviewer_name="Rahul Verma", business_name="IDM Smart Tech")
+    out = provider.generate(
+        prompt="Awesome SEO campaign results!",
+        context={
+            "business_name": "IDM Smart Tech",
+            "reviewer_name": "Rahul Verma",
+            "star_rating": 5,
+            "classification": cls,
+            "structure_plan": plan,
+            "voice_tone": "innovative, warm",
+            "sign_off_phrase": "Warm regards, Team IDM Smart Tech",
+            "knowledge_base": ["Website: https://idmsmarttech.com"],
+            "case_instructions": "### Case Strategy: C1",
+        },
+    )
+    assert "IDM Smart Tech" in out
+    assert captured_payloads[0]["system_instruction"] is not None
+    assert "IDM Smart Tech" in captured_payloads[0]["system_instruction"]
+    assert "Warm regards, Team IDM Smart Tech" in captured_payloads[0]["system_instruction"]
+
+    critic_res = provider.critique(review="Awesome SEO campaign results!", reply=out)
+    assert critic_res.passed is True
+    assert critic_res.overall_score == 9.3
+    assert critic_res.score_safe == 10
 
 
 def test_mock_provider_methods():

@@ -66,6 +66,9 @@ def run_human_likeness_pipeline(
     recent_openers: Optional[Sequence[str]] = None,
     custom_banned_phrases: Optional[List[str]] = None,
     max_attempts: int = 3,
+    sign_off_phrase: Optional[str] = None,
+    special_instructions: Optional[str] = None,
+    allow_emoji: bool = False,
 ) -> GenerationPipelineResult:
     """
     Run human-likeness generation loop:
@@ -110,6 +113,7 @@ def run_human_likeness_pipeline(
         structure_plan = sample_structure_plan(
             recent_openers=normalized_openers,
             preferred_tone=voice_tone,
+            allow_emoji=allow_emoji,
             reviewer_name=reviewer_name,
             business_name=business_name,
         )
@@ -129,6 +133,10 @@ def run_human_likeness_pipeline(
             "knowledge_base": knowledge_base or [],
             "attempt": attempt,
             "banned_phrases": custom_banned_phrases or [],
+            "voice_tone": voice_tone,
+            "sign_off_phrase": sign_off_phrase or "",
+            "special_instructions": special_instructions or "",
+            "failure_feedback": list(failure_log),
         }
 
         # 3. Generate candidate text

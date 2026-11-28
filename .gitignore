@@ -33,9 +33,12 @@ ENV/
 env.bak/
 venv.bak/
 
-# Catalyst Local Config
+# Catalyst Local Config & Secret AppSail Env
 .catalystrc
 .catalyst/
+infra/appsail/app-config.json
+infra/appsail/build/
+.appsail_dist/
 
 # Testing & Coverage
 .pytest_cache/
@@ -48,6 +51,9 @@ htmlcov/
 node_modules/
 .next/
 out/
+
+# Standalone Repositories
+tedx-vardhaman/
 .vercel
 
 # IDE / OS

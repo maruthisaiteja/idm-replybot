@@ -25,6 +25,7 @@ export function Navbar() {
     tenantKillSwitch,
     toggleTenantKillSwitch,
     holdCount,
+    googleStatus,
   } = useTenant();
 
   const [tenantDropdownOpen, setTenantDropdownOpen] = useState(false);
@@ -169,10 +170,27 @@ export function Navbar() {
           {/* Right: Status Indicators & Instant Kill Switch */}
           <div className="flex items-center gap-3">
             {/* Live Sync Status */}
-            <div className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-800/60 border border-slate-700 text-[11px] text-slate-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>GBP PubSub: Active</span>
-            </div>
+            <Link
+              href="/settings"
+              className="hidden md:flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-800/60 border border-slate-700 text-[11px] text-slate-300 hover:border-slate-500 transition-colors"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  globalKillSwitch || tenantKillSwitch
+                    ? "bg-rose-500"
+                    : googleStatus?.connected && !googleStatus.connections.some((c) => c.is_token_expired)
+                    ? "bg-emerald-500 animate-pulse"
+                    : "bg-amber-400"
+                }`}
+              />
+              <span>
+                {globalKillSwitch || tenantKillSwitch
+                  ? "Automation: Halted"
+                  : googleStatus?.connected && !googleStatus.connections.some((c) => c.is_token_expired)
+                  ? "GBP: Connected"
+                  : "GBP: Setup Needed"}
+              </span>
+            </Link>
 
             {/* Voice Playground Quick Test Link */}
             <Link

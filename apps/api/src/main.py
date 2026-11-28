@@ -1,3 +1,4 @@
+import asyncio
 import sys
 from pathlib import Path
 
@@ -19,12 +20,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from src.core.config import settings
 from src.core.tenant import TenantError, TenantAccessDeniedError, TenantRequiredError
+from src.services.automation_runner import bootstrap_database, run_automation_loop
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup tasks
-    yield
-    # Shutdown tasks
+    worker_task = None
+    if "pytest" not in sys.modules:
+        bootstrap_database()
+        if settings.ENABLE_BACKGROUND_AUTOMATION:
+            worker_task = asyncio.create_task(run_automation_loop())
+    try:
+        yield
+    finally:
+        if worker_task is not None:
+            worker_task.cancel()
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                pass
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -36,7 +49,7 @@ app = FastAPI(
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origin_regex=".*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

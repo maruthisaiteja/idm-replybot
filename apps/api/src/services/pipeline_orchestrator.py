@@ -11,12 +11,15 @@ from replypilot_ai.schemas import (
     ClassificationResult,
     create_fallback_classification,
 )
+from src.models.audit_log import AuditLog
 from src.models.banned_phrase import BannedPhrase
 from src.models.classification import Classification
+from src.models.knowledge_base import KnowledgeBaseEntry
 from src.models.reply import Reply
 from src.models.review import Review
 from src.models.tenant import Tenant
-from src.models.types import ReplyStatus, ReviewStatus, Sentiment, Urgency
+from src.models.types import EmojiPolicy, ReplyStatus, ReviewStatus, Sentiment, Urgency
+from src.models.voice import VoiceProfile
 from src.services.notification_service import NotificationDispatcher, get_notification_dispatcher
 from src.services.review_status_machine import ReviewStatusMachine
 from src.services.scheduler_service import SchedulerService, get_scheduler_service
@@ -84,15 +87,22 @@ class PipelineOrchestrator:
         tenant = review.tenant or db.query(Tenant).filter(Tenant.id == review.tenant_id).first()
         policy = self.scheduler.extract_policy(tenant)
         mode = policy["mode"]
+        business_name = tenant.name if tenant else "Our Business"
+        business_industry = getattr(tenant, "industry", None) or "Local Service Business"
 
         # Step 2: Classify Review
         classification_obj = (
             db.query(Classification).filter(Classification.review_id == review.id).first()
         )
         if not classification_obj:
-            review_text = review.comment or f"{review.star_rating} star rating"
+            review_text_for_classify = review.comment or ""
             try:
-                ai_class_result = provider.classify(review_text, rating=review.star_rating)
+                ai_class_result = provider.classify(
+                    review_text_for_classify,
+                    rating=review.star_rating,
+                    reviewer_name=review.reviewer_display_name or review.reviewer_name or "",
+                    context={"business_name": business_name, "industry": business_industry},
+                )
             except Exception as exc:
                 logger.warning("Classification LLM error for review %s: %s. Using fallback.", review.id, exc)
                 ai_class_result = create_fallback_classification()
@@ -172,6 +182,13 @@ class PipelineOrchestrator:
                 )
                 db.add(draft_reply)
 
+            db.add(AuditLog(
+                tenant_id=review.tenant_id,
+                action="review_routed_to_hold",
+                entity_type="review",
+                entity_id=str(review.id),
+                details={"reason": hold_reason, "risk_flag": classification_obj.risk_flag, "star_rating": review.star_rating},
+            ))
             db.commit()
 
             self.notifications.notify_review_held(
@@ -227,6 +244,44 @@ class PipelineOrchestrator:
         ]
 
         business_name = tenant.name if tenant else "Our Business"
+
+        # Query active VoiceProfile (location-specific first, fallback to tenant default)
+        voice_profile = (
+            db.query(VoiceProfile)
+            .filter(
+                VoiceProfile.tenant_id == review.tenant_id,
+                VoiceProfile.location_id == review.location_id,
+                VoiceProfile.is_active == True,
+            )
+            .first()
+        ) or (
+            db.query(VoiceProfile)
+            .filter(
+                VoiceProfile.tenant_id == review.tenant_id,
+                VoiceProfile.location_id.is_(None),
+                VoiceProfile.is_active == True,
+            )
+            .first()
+        )
+        voice_tone = voice_profile.tone if voice_profile else "warm, authentic, professional"
+        sign_off_phrase = voice_profile.sign_off_phrase if voice_profile else None
+        special_instructions = voice_profile.special_instructions if voice_profile else None
+        allow_emoji = bool(voice_profile and voice_profile.emoji_policy != EmojiPolicy.NEVER)
+
+        # Query active Knowledge Base entries
+        kb_entries = [
+            f"{kb.title}: {kb.content}"
+            for kb in (
+                db.query(KnowledgeBaseEntry)
+                .filter(
+                    KnowledgeBaseEntry.tenant_id == review.tenant_id,
+                    KnowledgeBaseEntry.is_active == True,
+                )
+                .all()
+            )
+            if kb.location_id is None or kb.location_id == review.location_id
+        ]
+
         pipeline_result = run_human_likeness_pipeline(
             provider=provider,
             classification=ai_class_result,
@@ -234,9 +289,14 @@ class PipelineOrchestrator:
             star_rating=review.star_rating,
             review_text=review.comment or "",
             business_name=business_name,
+            voice_tone=voice_tone,
+            knowledge_base=kb_entries,
             recent_replies=past_replies,
             custom_banned_phrases=custom_banned,
             max_attempts=3,
+            sign_off_phrase=sign_off_phrase,
+            special_instructions=special_instructions,
+            allow_emoji=allow_emoji,
         )
 
         if pipeline_result.routed_to_hold or not pipeline_result.success:
@@ -247,6 +307,13 @@ class PipelineOrchestrator:
                 reason=reason,
                 db=db,
             )
+            db.add(AuditLog(
+                tenant_id=review.tenant_id,
+                action="review_routed_to_hold",
+                entity_type="review",
+                entity_id=str(review.id),
+                details={"reason": reason, "attempts": pipeline_result.attempts, "star_rating": review.star_rating},
+            ))
             db.commit()
             self.notifications.notify_review_held(
                 review=review,
@@ -325,6 +392,13 @@ class PipelineOrchestrator:
             reason="Reply generated and scheduled with human timing",
             db=db,
         )
+        db.add(AuditLog(
+            tenant_id=review.tenant_id,
+            action="reply_scheduled",
+            entity_type="reply",
+            entity_id=str(reply.id),
+            details={"review_id": str(review.id), "scheduled_for": scheduled_for.isoformat(), "attempts": pipeline_result.attempts},
+        ))
 
         db.commit()
 

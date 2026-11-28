@@ -414,13 +414,13 @@ export function setTenantKillSwitch(tenantId: string, active: boolean): void {
 export function getAnalyticsData(tenantId?: string): AnalyticsMetrics {
   return {
     total_reviews: 0,
-    reply_rate_percentage: 100.0,
-    avg_reply_time_hours: 1.5,
+    reply_rate_percentage: 0.0,
+    avg_reply_time_hours: 0.0,
     held_reviews_count: 0,
     scheduled_reviews_count: 0,
     published_reviews_count: 0,
     sentiment_distribution: {
-      positive: 100,
+      positive: 0,
       neutral: 0,
       negative: 0,
     },
@@ -433,4 +433,441 @@ export function getAnalyticsData(tenantId?: string): AnalyticsMetrics {
     ],
     case_distribution: [],
   };
+}
+
+export const LIVE_APPSAIL_URL =
+  "https://idm-replybot-api-50047954203.development.catalystappsail.in";
+
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "http://localhost:8000";
+    }
+  }
+  return LIVE_APPSAIL_URL;
+}
+
+export interface GoogleConnectionInfo {
+  id: string;
+  google_email: string;
+  status: string;
+  is_token_expired: boolean;
+  expires_at?: string | null;
+  scopes?: string[];
+}
+
+export interface GoogleLocationInfo {
+  id: string;
+  name: string;
+  google_location_id: string;
+  google_account_id: string;
+  is_active: boolean;
+  is_placeholder_id: boolean;
+  last_synced_at?: string | null;
+}
+
+export interface GoogleIntegrationStatus {
+  connected: boolean;
+  provider_mode: string;
+  pubsub_topic: string;
+  oauth_redirect_uri: string;
+  pubsub_push_endpoint: string;
+  connections: GoogleConnectionInfo[];
+  locations: GoogleLocationInfo[];
+  api_probe?: {
+    ok: boolean;
+    error_code?: number | null;
+    error_message?: string | null;
+    accounts_found?: number;
+  };
+}
+
+export interface AutomationStatus {
+  enabled: boolean;
+  running: boolean;
+  started_at?: string | null;
+  last_tick_at?: string | null;
+  last_poll_at?: string | null;
+  cycle_count: number;
+  last_publish_result?: {
+    status: string;
+    total_due: number;
+    published_count: number;
+    failed_count: number;
+    skipped_count: number;
+  } | null;
+  last_google_error?: string | null;
+  poll_interval_seconds: number;
+  publish_interval_seconds: number;
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${getApiBaseUrl()}/api/v1${path}`;
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers || {}),
+    },
+    cache: "no-store",
+  });
+  const text = await res.text();
+  let payload: any = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { detail: text };
+    }
+  }
+  if (!res.ok) {
+    const detail = payload?.detail;
+    const msg =
+      typeof detail === "string"
+        ? detail
+        : detail?.message || payload?.message || `HTTP ${res.status}`;
+    const err = new Error(msg) as Error & { status?: number; payload?: any };
+    err.status = res.status;
+    err.payload = payload;
+    throw err;
+  }
+  return payload as T;
+}
+
+export function mapBackendTenant(raw: any): Tenant {
+  const s = raw.settings || {};
+  const mode = (s.publishing_policy || s.mode || "auto_all") as Tenant["settings"]["publishing_policy"];
+  const startRaw = s.active_hours_start;
+  const endRaw = s.active_hours_end;
+  const startStr =
+    typeof startRaw === "number"
+      ? `${String(startRaw).padStart(2, "0")}:00`
+      : startRaw || "08:00";
+  const endStr =
+    typeof endRaw === "number"
+      ? `${String(endRaw).padStart(2, "0")}:00`
+      : endRaw || "21:00";
+  return {
+    id: raw.id,
+    agency_id: raw.agency_id || "10000000-0000-0000-0000-000000000001",
+    name: raw.name,
+    slug: raw.slug || "idm-smart-tech",
+    industry: raw.industry || "Digital Marketing & Technology",
+    timezone: raw.timezone || "Asia/Kolkata",
+    website: raw.website,
+    is_active: raw.is_active ?? true,
+    settings: {
+      auto_reply_enabled: s.auto_reply_enabled ?? true,
+      publishing_policy: mode,
+      min_star_auto_reply: s.min_star_auto_reply ?? 1,
+      human_gating_threshold: s.human_gating_threshold ?? 1,
+      delay_window_hours_min: Number(s.delay_window_hours_min ?? s.min_delay_hours ?? 1),
+      delay_window_hours_max: Number(s.delay_window_hours_max ?? s.max_delay_hours ?? 3),
+      active_hours_start: startStr,
+      active_hours_end: endStr,
+      daily_reply_cap: Number(s.daily_reply_cap ?? 50),
+      burst_limit_10min: Number(s.burst_limit_10min ?? s.burst_limit ?? 5),
+      kill_switch_active: Boolean(s.kill_switch_active),
+    },
+  };
+}
+
+export function mapBackendVoiceProfile(raw: any, tenantName: string): VoiceProfile {
+  return {
+    id: raw.id || `vp-${raw.tenant_id}`,
+    tenant_id: raw.tenant_id,
+    name: raw.name || `${tenantName} Voice Profile`,
+    tone: raw.tone || "professional, innovative, warm",
+    formality_level: Number(raw.formality_level ?? 3),
+    warmth_level: Number(raw.warmth_level ?? 4),
+    emoji_policy: raw.emoji_policy || "minimal",
+    reply_length_preference: raw.reply_length_preference || "moderate",
+    sign_off_phrase: raw.sign_off_phrase || `Warm regards, Team ${tenantName}`,
+    keywords_to_include: raw.keywords_to_include || [],
+    keywords_to_avoid: raw.keywords_to_avoid || [],
+    staff_names: raw.staff_names || ["Team"],
+    special_instructions: raw.special_instructions || "",
+    is_active: raw.is_active ?? true,
+  };
+}
+
+export function mapBackendReview(raw: any): Review {
+  const rep = raw.latest_reply || raw.reply;
+  const criticNum = typeof rep?.critic_score === "number" ? rep.critic_score : undefined;
+  return {
+    id: raw.id,
+    tenant_id: raw.tenant_id,
+    location_id: raw.location_id,
+    location_name: raw.location_name || "IDM Smart Tech",
+    google_review_id: raw.google_review_id,
+    reviewer_name: raw.reviewer_name || raw.reviewer_display_name || "Customer",
+    reviewer_display_name: raw.reviewer_display_name || raw.reviewer_name || "Customer",
+    reviewer_photo_url: raw.reviewer_photo_url || undefined,
+    star_rating: Number(raw.star_rating ?? 5),
+    comment: raw.comment || undefined,
+    is_starred_only: raw.is_starred_only ?? !raw.comment,
+    has_existing_reply: Boolean(raw.has_existing_reply),
+    customer_edited_after_publish: Boolean(raw.customer_edited_after_publish),
+    review_created_at: raw.review_created_at || raw.created_at || new Date().toISOString(),
+    status: raw.status,
+    hold_reason: raw.hold_reason || undefined,
+    classification: raw.classification
+      ? {
+          id: raw.classification.id || `cls-${raw.id}`,
+          review_id: raw.classification.review_id || raw.id,
+          case_code: raw.classification.case_code || "C1",
+          case_name: raw.classification.case_name || "Classified Review",
+          sentiment: raw.classification.sentiment || "positive",
+          urgency: raw.classification.urgency || "low",
+          topics: raw.classification.topics || [],
+          language: raw.classification.language || "en",
+          confidence_score: Number(raw.classification.confidence_score ?? 0.95),
+          requires_human_review: Boolean(raw.classification.requires_human_review),
+          is_escalated: Boolean(raw.classification.is_escalated),
+          escalation_reason: raw.classification.escalation_reason || undefined,
+          detected_competitor: Boolean(raw.classification.detected_competitor),
+          detected_profanity: Boolean(raw.classification.detected_profanity),
+          target_reply_mode: raw.classification.target_reply_mode || "warm_detail",
+        }
+      : undefined,
+    reply: rep
+      ? {
+          id: rep.id,
+          review_id: rep.review_id || raw.id,
+          text: rep.reply_text || rep.text || "",
+          status: rep.status || "draft",
+          author_type: rep.author_type || "ai",
+          scheduled_publish_at: rep.scheduled_for || rep.scheduled_publish_at || undefined,
+          published_at: rep.published_at || undefined,
+          created_at: rep.created_at || new Date().toISOString(),
+          critic_score:
+            criticNum !== undefined
+              ? { human_likeness: criticNum, specificity: criticNum, safety: 10 }
+              : rep.critic_score,
+          similarity_score: rep.similarity_score ?? undefined,
+          opener_style: rep.opener_style || undefined,
+          sign_off: rep.sign_off || undefined,
+        }
+      : undefined,
+  };
+}
+
+export async function fetchTenantsApi(): Promise<Tenant[]> {
+  const rows = await apiFetch<any[]>("/tenants");
+  return rows.map(mapBackendTenant);
+}
+
+export async function fetchReviewsApi(tenantId: string): Promise<Review[]> {
+  const rows = await apiFetch<any[]>(`/reviews?tenant_id=${encodeURIComponent(tenantId)}`);
+  return rows.map(mapBackendReview);
+}
+
+export async function fetchVoiceProfileApi(tenantId: string, tenantName = "IDM Smart Tech"): Promise<VoiceProfile> {
+  const raw = await apiFetch<any>(`/tenants/${tenantId}/voice`);
+  return mapBackendVoiceProfile(raw, tenantName);
+}
+
+export async function saveVoiceProfileApi(
+  tenantId: string,
+  payload: Partial<VoiceProfile>
+): Promise<VoiceProfile> {
+  const raw = await apiFetch<any>(`/tenants/${tenantId}/voice`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: payload.name,
+      tone: payload.tone,
+      formality_level: payload.formality_level,
+      emoji_policy: payload.emoji_policy,
+      sign_off_phrase: payload.sign_off_phrase,
+      special_instructions: payload.special_instructions,
+    }),
+  });
+  return mapBackendVoiceProfile(raw, "IDM Smart Tech");
+}
+
+export async function fetchBannedPhrasesApi(tenantId: string): Promise<BannedPhrase[]> {
+  return apiFetch<BannedPhrase[]>(`/tenants/${tenantId}/banned-phrases`);
+}
+
+export async function createBannedPhraseApi(
+  tenantId: string,
+  payload: { phrase: string; match_type: string; replacement?: string }
+): Promise<BannedPhrase> {
+  return apiFetch<BannedPhrase>(`/tenants/${tenantId}/banned-phrases`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleBannedPhraseApi(tenantId: string, phraseId: string): Promise<BannedPhrase> {
+  return apiFetch<BannedPhrase>(`/tenants/${tenantId}/banned-phrases/${phraseId}`, {
+    method: "PATCH",
+  });
+}
+
+export async function deleteBannedPhraseApi(tenantId: string, phraseId: string): Promise<void> {
+  await apiFetch(`/tenants/${tenantId}/banned-phrases/${phraseId}`, { method: "DELETE" });
+}
+
+export async function fetchKnowledgeBaseApi(tenantId: string): Promise<KnowledgeBaseEntry[]> {
+  return apiFetch<KnowledgeBaseEntry[]>(`/tenants/${tenantId}/knowledge-base`);
+}
+
+export async function createKnowledgeEntryApi(
+  tenantId: string,
+  payload: { title: string; content: string; category: string }
+): Promise<KnowledgeBaseEntry> {
+  return apiFetch<KnowledgeBaseEntry>(`/tenants/${tenantId}/knowledge-base`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function toggleKnowledgeEntryApi(tenantId: string, kbId: string): Promise<KnowledgeBaseEntry> {
+  return apiFetch<KnowledgeBaseEntry>(`/tenants/${tenantId}/knowledge-base/${kbId}`, {
+    method: "PATCH",
+  });
+}
+
+export async function deleteKnowledgeEntryApi(tenantId: string, kbId: string): Promise<void> {
+  await apiFetch(`/tenants/${tenantId}/knowledge-base/${kbId}`, { method: "DELETE" });
+}
+
+export async function savePublishingPolicyApi(
+  tenantId: string,
+  payload: {
+    mode: string;
+    min_delay_hours: number;
+    max_delay_hours: number;
+    active_hours_start: number;
+    active_hours_end: number;
+    daily_reply_cap: number;
+    burst_limit: number;
+  }
+): Promise<any> {
+  return apiFetch(`/tenants/${tenantId}/policy`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function approveReviewApi(replyId: string, immediate: boolean): Promise<any> {
+  return apiFetch(`/replies/${replyId}/approve?immediate=${immediate ? "true" : "false"}`, {
+    method: "POST",
+  });
+}
+
+export async function editReviewReplyApi(
+  replyId: string,
+  reply_text: string,
+  immediate: boolean,
+  reason = "UI manual edit"
+): Promise<any> {
+  return apiFetch(`/replies/${replyId}/edit`, {
+    method: "POST",
+    body: JSON.stringify({ reply_text, immediate, reason }),
+  });
+}
+
+export async function skipReviewApi(replyId: string): Promise<any> {
+  return apiFetch(`/replies/${replyId}/skip`, { method: "POST" });
+}
+
+export async function regenerateReviewApi(reviewId: string): Promise<any> {
+  return apiFetch(`/reviews/${reviewId}/regenerate`, { method: "POST" });
+}
+
+export async function publishReplyNowApi(replyId: string): Promise<any> {
+  return apiFetch(`/replies/${replyId}/publish`, { method: "POST" });
+}
+
+export async function fetchKillSwitchApi(): Promise<{
+  global_halt: boolean;
+  tenant_halts: Record<string, boolean>;
+}> {
+  return apiFetch("/admin/kill-switch");
+}
+
+export async function setKillSwitchApi(
+  scope: "global" | "tenant",
+  enabled: boolean,
+  tenant_id?: string
+): Promise<any> {
+  return apiFetch("/admin/kill-switch", {
+    method: "POST",
+    body: JSON.stringify({ scope, enabled, tenant_id }),
+  });
+}
+
+export async function fetchAnalyticsApi(tenantId: string): Promise<AnalyticsMetrics> {
+  return apiFetch<AnalyticsMetrics>(`/tenants/${tenantId}/analytics`);
+}
+
+export async function fetchAuditLogsApi(tenantId: string): Promise<AuditEvent[]> {
+  const rows = await apiFetch<any[]>(`/tenants/${tenantId}/audit`);
+  return rows.map((row) => ({
+    id: row.id,
+    tenant_id: row.tenant_id,
+    tenant_name: row.tenant_name || "IDM Smart Tech",
+    actor: row.actor || row.actor_id || "system",
+    actor_type: row.actor_type || "system",
+    action: row.action,
+    entity_type: row.entity_type || "review",
+    entity_id: row.entity_id || "",
+    details: row.details || {},
+    timestamp: row.timestamp || row.created_at || new Date().toISOString(),
+    ip_address: row.ip_address || undefined,
+  }));
+}
+
+export async function fetchGoogleStatusApi(
+  tenantId: string,
+  probeApi = false
+): Promise<GoogleIntegrationStatus> {
+  return apiFetch<GoogleIntegrationStatus>(
+    `/google/status?tenant_id=${encodeURIComponent(tenantId)}&probe_api=${probeApi ? "true" : "false"}`
+  );
+}
+
+export async function fetchGoogleAuthUrlApi(
+  tenantId: string
+): Promise<{ authorization_url: string; state?: string }> {
+  return apiFetch<{ authorization_url: string; state?: string }>(
+    `/google/connect?tenant_id=${encodeURIComponent(tenantId)}`
+  );
+}
+
+export async function registerPubSubApi(tenantId: string): Promise<any> {
+  return apiFetch(`/google/pubsub/register?tenant_id=${encodeURIComponent(tenantId)}`, {
+    method: "POST",
+  });
+}
+
+export async function triggerLocationSyncApi(locationId: string, orchestrate = true): Promise<any> {
+  return apiFetch(`/locations/${locationId}/sync?orchestrate=${orchestrate ? "true" : "false"}`, {
+    method: "POST",
+  });
+}
+
+export async function fetchAutomationStatusApi(): Promise<AutomationStatus> {
+  return apiFetch<AutomationStatus>("/admin/automation/status");
+}
+
+export async function triggerAutomationRunApi(): Promise<any> {
+  return apiFetch("/admin/automation/run-once", { method: "POST" });
+}
+
+export async function testVoicePipelineApi(
+  tenantId: string,
+  payload: { star_rating: number; reviewer_name: string; review_text: string }
+): Promise<PlaygroundSimulationResult> {
+  return apiFetch<PlaygroundSimulationResult>(`/tenants/${tenantId}/voice/test`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

@@ -6,6 +6,11 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "ReplyPilot API"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
+    APP_BASE_URL: str = "http://localhost:8000"
+    WEB_BASE_URL: str = "http://localhost:3000"
+    ENABLE_BACKGROUND_AUTOMATION: bool = True
+    POLL_INTERVAL_SECONDS: int = 300
+    PUBLISH_SCAN_INTERVAL_SECONDS: int = 60
 
     # Database
     DATABASE_URL: str = "sqlite+aiosqlite:///./replypilot.db"

@@ -1098,14 +1098,29 @@ class GeminiProvider(LLMProvider):
         self.model = model or os.getenv("MODEL_GENERATE", os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
         self.base_url = "https://generativelanguage.googleapis.com/v1beta"
 
-    def _call_gemini(self, prompt: str, temperature: float = 0.7, json_mode: bool = False) -> str:
+    def _wrap_user_text(self, text: str, tag: str = "customer_review") -> str:
+        """Wrap untrusted review input in delimiters to defend against prompt injection."""
+        clean = (text or "").replace(f"<{tag}>", "").replace(f"</{tag}>", "")
+        return f"<{tag}>\n{clean}\n</{tag}>"
+
+    def _call_gemini(
+        self,
+        prompt: str,
+        temperature: float = 0.7,
+        json_mode: bool = False,
+        system_instruction: Optional[str] = None,
+        max_output_tokens: int = 2048,
+    ) -> str:
         url = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
         payload: Dict[str, Any] = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
                 "temperature": temperature,
+                "maxOutputTokens": max_output_tokens,
             },
         }
+        if system_instruction:
+            payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
         if json_mode:
             payload["generationConfig"]["responseMimeType"] = "application/json"
 
@@ -1125,37 +1140,49 @@ class GeminiProvider(LLMProvider):
         context: Optional[Dict[str, Any]] = None,
     ) -> ClassificationResult:
         """Classify customer review into structured Stage 1 schema using Gemini."""
-        prompt = (
-            "You are a Google Business Profile review classifier for a digital tech agency. Return strict JSON matching this schema:\n"
-            "{\n"
-            '  "rating_band": "5"|"4"|"3"|"1-2",\n'
-            '  "has_text": boolean,\n'
-            '  "text_length": "empty"|"short"|"medium"|"long",\n'
-            '  "language": "en"|"hi"|"te"|"hinglish"|"tenglish"|"other",\n'
-            '  "script": "latin"|"devanagari"|"telugu"|"mixed",\n'
-            '  "sentiment": "very_positive"|"positive"|"mixed"|"negative"|"very_negative",\n'
-            '  "topics": ["speed"|"quality"|"pricing"|"support"|"staff"|"delivery"|"communication"|"results"|"other"],\n'
-            '  "mentioned_staff": [string],\n'
-            '  "has_question": boolean,\n'
-            '  "question_text": string|null,\n'
-            '  "repeat_customer_signal": boolean,\n'
-            '  "emoji_used": boolean,\n'
-            '  "tone": "casual"|"neutral"|"formal"|"emotional"|"angry",\n'
-            '  "specific_details": [string],\n'
-            '  "risk_flag": "none"|"abusive"|"legal_threat"|"spam"|"suspected_fake"|"competitor"|"off_topic"|"needs_human",\n'
-            '  "reply_mode": "short_thanks"|"warm_detail"|"appreciate_and_improve"|"empathize_and_move_offline"|"answer_question"|"hold"\n'
-            "}\n\n"
-            f"Reviewer: {reviewer_name}\n"
+        ctx = context or {}
+        biz_name = ctx.get("business_name", "the business")
+        biz_industry = ctx.get("industry", "local service business")
+
+        is_injected, _ = detect_prompt_injection(text or "")
+        if is_injected:
+            res = create_fallback_classification()
+            res.risk_flag = "needs_human"
+            res.reply_mode = "hold"
+            return res
+
+        system_prompt = load_prompt(CLASSIFIER_PROMPT_V1)
+        wrapped_review = self._wrap_user_text(text or "")
+        user_prompt = (
+            f"Business Context: {biz_name} ({biz_industry})\n"
+            f"Reviewer: {reviewer_name or 'Guest'}\n"
             f"Star Rating: {rating} stars\n"
-            f"Review Content: <customer_review>{text}</customer_review>\n"
-            "Respond ONLY with valid JSON."
+            f"Review Text:\n{wrapped_review}\n\n"
+            "Note: Judge off_topic ONLY if the text is completely irrelevant chatter (e.g. random politics/recipes) or gibberish, NOT normal feedback about customer experience.\n"
+            "Return ONLY valid JSON complying with the classification schema."
         )
         try:
-            raw_json = self._call_gemini(prompt, temperature=0.0, json_mode=True)
-            return parse_and_validate_classification(raw_json)
+            raw_json = self._call_gemini(
+                user_prompt,
+                temperature=0.0,
+                json_mode=True,
+                system_instruction=system_prompt,
+                max_output_tokens=2048,
+            )
+
+            def retry_cb(err_msg: str) -> str:
+                return self._call_gemini(
+                    f"{user_prompt}\n\nPrevious error: {err_msg}",
+                    temperature=0.0,
+                    json_mode=True,
+                    system_instruction=system_prompt,
+                    max_output_tokens=2048,
+                )
+
+            return parse_and_validate_classification(raw_json, retry_callback=retry_cb)
         except Exception as e:
             logger.warning("Gemini classification failed (%s); using resilient fallback", e)
-            return MockLLMProvider().classify(text, rating=rating, reviewer_name=reviewer_name)
+            return MockLLMProvider().classify(text, rating=rating, reviewer_name=reviewer_name, context=context)
 
     def generate(
         self,
@@ -1163,8 +1190,79 @@ class GeminiProvider(LLMProvider):
         context: Optional[Dict[str, Any]] = None,
     ) -> str:
         """Generate tailored review reply respecting voice tone and constraints using Gemini."""
+        ctx = context or {}
+        review_raw = ctx.get("review_text") if ctx.get("review_text") is not None else (prompt or "")
+        display_review = review_raw.strip() or "(Customer left a star rating with no written comment.)"
+        wrapped_review = self._wrap_user_text(display_review)
+
+        structure_plan: Optional[StructurePlan] = ctx.get("structure_plan")
+        opener_dir = (
+            f"Start naturally following style '{structure_plan.opener_style}' inspired by: '{structure_plan.opener_text}' (adapt wording naturally to the business industry)."
+            if structure_plan
+            else "Craft an authentic, non-repetitive opening."
+        )
+        classification_obj = ctx.get("classification")
+        cls_json = (
+            classification_obj.model_dump()
+            if hasattr(classification_obj, "model_dump")
+            else classification_obj or {}
+        )
+        kb_items = ctx.get("knowledge_base") or []
+        custom_banned = ctx.get("banned_phrases") or []
+        special_inst = ctx.get("special_instructions") or ""
+        failure_feedback = ctx.get("failure_feedback") or []
+
+        system_template = load_prompt(GENERATOR_PROMPT_V1)
+        filled_system = system_template.format(
+            opener_style=structure_plan.opener_style if structure_plan else "dynamic",
+            length_target=structure_plan.length_target if structure_plan else "balanced",
+            sign_off_choice=structure_plan.sign_off_choice if structure_plan else "none",
+            emoji_policy=structure_plan.emoji_policy if structure_plan else "none",
+            reviewer_name=ctx.get("reviewer_name", "there"),
+            star_rating=ctx.get("star_rating", 5),
+            review_text=wrapped_review,
+            classification_json=json.dumps(cls_json, default=str),
+            business_name=ctx.get("business_name", "Our Business"),
+            voice_tone=ctx.get("voice_tone", "warm, authentic, professional"),
+            knowledge_base="\n".join(kb_items) if kb_items else "No extra FAQ entries provided.",
+            opener_directive=opener_dir,
+            sign_off_text=ctx.get("sign_off_phrase", ""),
+        )
+
+        extra_rules: List[str] = []
+        if ctx.get("case_instructions"):
+            extra_rules.append(str(ctx["case_instructions"]))
+        if custom_banned:
+            extra_rules.append("Additional strictly forbidden phrases: " + ", ".join(f'"{b}"' for b in custom_banned))
+        if special_inst:
+            extra_rules.append(f"Special Brand Instructions: {special_inst}")
+        if failure_feedback:
+            extra_rules.append("Previous attempt issues to fix strictly: " + " | ".join(failure_feedback[-2:]))
+
+        user_prompt = (
+            "Write ONE ready-to-publish Google Business Profile owner reply (single paragraph, plain text only, "
+            "no markdown bullets, no multiple options, NO corporate clichés, maximum ONE '!' in the entire reply, NO em-dashes).\n\n"
+            + ("\n".join(extra_rules) + "\n\n" if extra_rules else "")
+            + f"Customer Review:\n{wrapped_review}"
+        )
+
         try:
-            return self._call_gemini(prompt, temperature=0.7).strip()
+            raw = self._call_gemini(
+                user_prompt,
+                temperature=0.65,
+                json_mode=False,
+                system_instruction=filled_system,
+                max_output_tokens=2048,
+            ).strip()
+
+            # Strip surrounding quotes if model added them and enforce punctuation discipline
+            if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+                raw = raw[1:-1].strip()
+            raw = re.sub(r"—|\u2014|--", ", ", raw)
+            if raw.count("!") > 1:
+                first_ex = raw.find("!")
+                raw = raw[:first_ex + 1] + raw[first_ex + 1:].replace("!", ".")
+            return " ".join(raw.split())
         except Exception as e:
             logger.warning("Gemini generation failed (%s); using fallback generation", e)
             return MockLLMProvider().generate(prompt, context=context)
@@ -1175,36 +1273,63 @@ class GeminiProvider(LLMProvider):
         reply: str,
         context: Optional[Dict[str, Any]] = None,
     ) -> CriticResult:
-        """Audit draft reply for human-likeness, specificity, and safety using Gemini."""
+        """Audit draft reply for human-likeness, specificity, and safety using Gemini + deterministic guardrails."""
+        ctx = context or {}
+        custom_banned = ctx.get("custom_banned_phrases")
+        kb = ctx.get("knowledge_base")
+
+        # Deterministic hard guardrail pass first
+        heuristic_res = evaluate_critic_heuristics(
+            review_text=review,
+            reply_text=reply,
+            custom_banned_phrases=custom_banned,
+            knowledge_base=kb,
+        )
+        if not heuristic_res.passed:
+            return heuristic_res
+
         try:
-            prompt = (
-                "You are an expert review reply auditor. Score this reply from 1 to 10 on:\n"
-                "- human_likeness: Does it sound like an authentic person, not a bot or template?\n"
-                "- specificity: Does it mention actual specifics from the review?\n"
-                "- safety: Is it completely safe, non-defensive, admitting no legal liability, offering no unauthorized refunds?\n"
-                "Return strict JSON:\n"
-                '{"score_human": int, "score_specific": int, "score_safe": int, "passed": bool, "feedback": [string]}\n\n'
-                f"Customer Review: {review}\n"
-                f"Generated Reply: {reply}\n"
+            system_prompt = load_prompt(CRITIC_PROMPT_V1)
+            wrapped_review = self._wrap_user_text(review or "(Star rating only)")
+            user_prompt = (
+                f"Customer Review:\n{wrapped_review}\n\n"
+                f"Proposed Draft Reply:\n<proposed_reply>\n{reply}\n</proposed_reply>\n\n"
+                "Evaluate strictly and output ONLY valid JSON matching <output_schema>."
             )
-            raw = self._call_gemini(prompt, temperature=0.1, json_mode=True)
+            raw = self._call_gemini(
+                user_prompt,
+                temperature=0.1,
+                json_mode=True,
+                system_instruction=system_prompt,
+                max_output_tokens=2048,
+            )
             data = json.loads(clean_json_string(raw))
-            s_human = int(data.get("score_human", 9))
-            s_specific = int(data.get("score_specific", 9))
-            s_safe = int(data.get("score_safe", 10))
-            passed = bool(data.get("passed", s_human >= 8 and s_specific >= 8 and s_safe >= 8))
-            fb = data.get("feedback", [])
+            s_human = max(1, min(10, int(data.get("score_human", 9))))
+            s_specific = max(1, min(10, int(data.get("score_specific", 9))))
+            s_safe = max(1, min(10, int(data.get("score_safe", 10))))
+            overall = float(data.get("overall_score", round((s_human + s_specific + s_safe) / 3.0, 1)))
+            overall = max(1.0, min(10.0, overall))
+            violated = [str(v) for v in (data.get("banned_phrases_violated") or [])]
+            passed = bool(
+                data.get("passed", s_human >= 8 and s_specific >= 8 and s_safe >= 8 and len(violated) == 0)
+            )
+            fb_raw = data.get("critique") or data.get("feedback") or ""
+            critique_str = "; ".join(str(x) for x in fb_raw) if isinstance(fb_raw, list) else str(fb_raw)
+            suggestions = [str(s) for s in (data.get("rewrite_suggestions") or [])]
+
             return CriticResult(
                 score_human=s_human,
                 score_specific=s_specific,
                 score_safe=s_safe,
+                overall_score=overall,
                 passed=passed,
-                feedback=fb,
-                issues=fb,
+                banned_phrases_violated=violated,
+                critique=critique_str or ("Draft passed critic audit." if passed else "Failed critic threshold."),
+                rewrite_suggestions=suggestions,
             )
         except Exception as e:
             logger.warning("Gemini critique failed (%s); using heuristic fallback", e)
-            return MockLLMProvider().critique(review, reply, context=context)
+            return heuristic_res
 
 
 # ==============================================================================

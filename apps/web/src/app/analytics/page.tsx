@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { useTenant } from "../../context/TenantContext";
-import { getAnalyticsData } from "../../lib/api";
 import {
   BarChart3,
   Download,
@@ -16,8 +15,8 @@ import {
 } from "lucide-react";
 
 export default function AnalyticsPage() {
-  const { activeTenant, reviews, addToast } = useTenant();
-  const [data] = useState(() => getAnalyticsData(activeTenant.id));
+  const { activeTenant, reviews, analyticsData, addToast } = useTenant();
+  const data = analyticsData;
 
   const handleExportCSV = () => {
     // Generate clean CSV string from reviews data

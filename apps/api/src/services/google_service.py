@@ -48,6 +48,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
     OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
     GBP_API_BASE = "https://mybusinessbusinessinformation.googleapis.com/v1"
     GBP_ACCOUNTS_BASE = "https://mybusinessaccountmanagement.googleapis.com/v1"
+    GBP_NOTIFICATIONS_BASE = "https://mybusinessnotifications.googleapis.com/v1"
     GBP_REVIEWS_BASE = "https://mybusiness.googleapis.com/v4"
     SCOPES = ["https://www.googleapis.com/auth/business.manage"]
 
@@ -211,7 +212,7 @@ class LiveGoogleBusinessProfileClient(IGoogleBusinessProfileClient):
         topic_name: str,
     ) -> Dict[str, Any]:
         acc = account_id if account_id.startswith("accounts/") else f"accounts/{account_id}"
-        url = f"{self.GBP_ACCOUNTS_BASE}/{acc}/notificationSetting"
+        url = f"{self.GBP_NOTIFICATIONS_BASE}/{acc}/notificationSetting"
         payload = {
             "name": f"{acc}/notificationSetting",
             "pubsubTopic": topic_name,
@@ -227,16 +228,22 @@ def get_google_client(provider: Optional[str] = None) -> IGoogleBusinessProfileC
     Supports GOOGLE_PROVIDER=live|mock seamlessly via environment or parameter.
     """
     global _mock_client_instance
-    chosen_provider = provider or getattr(settings, "GOOGLE_PROVIDER", None) or os.getenv("GOOGLE_PROVIDER") or ("mock" if settings.USE_MOCK_GOOGLE else "live")
+    env_provider = os.getenv("GOOGLE_PROVIDER")
+    use_mock_env = str(os.getenv("USE_MOCK_GOOGLE", "")).lower().strip() in ("1", "true", "yes")
+    chosen_provider = (
+        provider
+        or env_provider
+        or getattr(settings, "GOOGLE_PROVIDER", None)
+        or ("mock" if (settings.USE_MOCK_GOOGLE or use_mock_env) else "live")
+    )
     chosen_provider = str(chosen_provider).lower().strip()
 
-    if chosen_provider == "live" or not settings.USE_MOCK_GOOGLE:
-        return LiveGoogleBusinessProfileClient()
+    if chosen_provider == "mock" or (provider is None and (use_mock_env or settings.USE_MOCK_GOOGLE)):
+        if _mock_client_instance is None:
+            _mock_client_instance = MockGoogleBusinessProfileClient()
+        return _mock_client_instance
 
-    # Default to mock
-    if _mock_client_instance is None:
-        _mock_client_instance = MockGoogleBusinessProfileClient()
-    return _mock_client_instance
+    return LiveGoogleBusinessProfileClient()
 
 
 def reset_mock_google_client() -> MockGoogleBusinessProfileClient:
@@ -500,6 +507,20 @@ class GoogleService:
 
         db.commit()
 
+        # Auto-register Cloud Pub/Sub notifications for real accounts when topic is configured
+        if settings.GOOGLE_PUBSUB_TOPIC:
+            for conn in created_connections:
+                if conn.google_account_id != "accounts/idm-smart-tech":
+                    try:
+                        self.client.setup_pubsub_notifications(
+                            access_token=access_token,
+                            account_id=conn.google_account_id,
+                            topic_name=settings.GOOGLE_PUBSUB_TOPIC,
+                        )
+                        logger.info("Registered Pub/Sub topic %s for %s", settings.GOOGLE_PUBSUB_TOPIC, conn.google_account_id)
+                    except Exception as pub_err:
+                        logger.warning("Pub/Sub registration skipped/failed for %s: %s", conn.google_account_id, pub_err)
+
         return {
             "status": "connected",
             "tenant_id": str(tenant_uuid),
@@ -524,6 +545,49 @@ class GoogleService:
                 for loc in discovered_locations
             ],
         }
+
+    def discover_and_promote_real_ids(
+        self,
+        connection: GoogleConnection,
+        location: Location,
+        access_token: str,
+        db: Session,
+    ) -> bool:
+        """
+        If a connection/location holds synthetic placeholder IDs from an earlier 0-QPM OAuth run,
+        attempt live GBP discovery and promote real numeric Google account & location IDs.
+        """
+        accounts = self.client.list_accounts(access_token)
+        if not accounts:
+            return False
+
+        primary_acc = accounts[0]
+        acc_id = primary_acc.get("name", connection.google_account_id)
+        connection.google_account_id = acc_id
+        connection.account_name = primary_acc.get("accountName", connection.account_name)
+        db.add(connection)
+
+        loc_result = self.client.list_locations(access_token=access_token, account_id=acc_id)
+        locs = loc_result.get("locations", [])
+        if locs:
+            first_loc = locs[0]
+            location.google_location_id = first_loc.get("name", location.google_location_id)
+            location.name = first_loc.get("title") or first_loc.get("locationName") or location.name
+            location.store_code = first_loc.get("storeCode") or location.store_code
+            db.add(location)
+
+        if settings.GOOGLE_PUBSUB_TOPIC and acc_id != "accounts/idm-smart-tech":
+            try:
+                self.client.setup_pubsub_notifications(
+                    access_token=access_token,
+                    account_id=acc_id,
+                    topic_name=settings.GOOGLE_PUBSUB_TOPIC,
+                )
+            except Exception as pub_err:
+                logger.warning("Pub/Sub setup failed during discovery for %s: %s", acc_id, pub_err)
+
+        db.commit()
+        return True
 
     def get_valid_access_token(self, connection: GoogleConnection, db: Session) -> str:
         """

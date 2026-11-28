@@ -310,11 +310,12 @@ class IngestionService:
         self,
         location_id: Union[uuid.UUID, str],
         db: Session,
+        orchestrate_unreplied: bool = False,
     ) -> Dict[str, Any]:
         """
-        Historical review backfill engine for a connected location.
-        Ingests all reviews from GBP, flags already replied reviews,
-        extracts voice samples, and guarantees idempotency.
+        Review ingestion / sync engine for a connected location.
+        Ingests reviews from GBP, flags already replied reviews,
+        extracts voice samples, and optionally orchestrates newly discovered unreplied reviews.
         """
         loc_uuid = uuid.UUID(str(location_id))
         location = db.query(Location).filter(Location.id == loc_uuid).first()
@@ -326,20 +327,30 @@ class IngestionService:
             raise ValueError(f"GoogleConnection for location {location_id} not found")
 
         access_token = self.google_service.get_valid_access_token(connection, db)
+
+        # If currently using fallback placeholder IDs, attempt real account/location discovery first
+        if connection.google_account_id == "accounts/idm-smart-tech" or "idm-smart-tech-main" in location.google_location_id:
+            discovered = self.google_service.discover_and_promote_real_ids(connection, location, access_token, db)
+            if discovered:
+                db.refresh(connection)
+                db.refresh(location)
+
         account_id = connection.google_account_id
         loc_suffix = self.extract_location_id_suffix(location.google_location_id)
 
         logger.info(
-            "Starting historical backfill for location %s (GBP ID %s, account %s)",
+            "Starting review sync for location %s (GBP ID %s, account %s, orchestrate=%s)",
             location.id,
             loc_suffix,
             account_id,
+            orchestrate_unreplied,
         )
 
         created_count = 0
         updated_count = 0
         unchanged_count = 0
         already_replied_count = 0
+        orchestrated_count = 0
         total_ingested = 0
 
         page_token = None
@@ -359,14 +370,19 @@ class IngestionService:
                     db=db,
                     location=location,
                     review_data=rev_data,
-                    is_backfill=True,
+                    is_backfill=not orchestrate_unreplied,
+                    orchestrate=orchestrate_unreplied,
                 )
                 if action == "created":
                     created_count += 1
                     if review.status == ReviewStatus.ALREADY_REPLIED:
                         already_replied_count += 1
+                    elif orchestrate_unreplied:
+                        orchestrated_count += 1
                 elif action == "updated":
                     updated_count += 1
+                    if orchestrate_unreplied and review.status == ReviewStatus.NEW:
+                        orchestrated_count += 1
                 elif action == "unchanged":
                     unchanged_count += 1
 
@@ -384,11 +400,12 @@ class IngestionService:
         db.commit()
 
         logger.info(
-            "Completed backfill for location %s: %d total, %d created (%d already_replied), %d updated, %d unchanged",
+            "Completed sync for location %s: %d total, %d created (%d already_replied, %d orchestrated), %d updated, %d unchanged",
             location.id,
             total_ingested,
             created_count,
             already_replied_count,
+            orchestrated_count,
             updated_count,
             unchanged_count,
         )
@@ -401,5 +418,6 @@ class IngestionService:
             "updated": updated_count,
             "unchanged": unchanged_count,
             "already_replied": already_replied_count,
+            "orchestrated": orchestrated_count,
             "review_count": location.review_count,
         }

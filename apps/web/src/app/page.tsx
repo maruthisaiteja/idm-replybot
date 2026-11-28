@@ -31,10 +31,18 @@ export default function DashboardOverview() {
     holdCount,
     scheduledCount,
     approveReview,
+    updateDraftReply,
     skipReview,
     regenerateReply,
     globalKillSwitch,
     tenantKillSwitch,
+    analyticsData,
+    googleStatus,
+    automationStatus,
+    syncingLocation,
+    connectGoogle,
+    syncLocationReviews,
+    runAutomationNow,
   } = useTenant();
 
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
@@ -46,9 +54,13 @@ export default function DashboardOverview() {
   };
 
   const handleSaveEdit = (id: string) => {
-    approveReview(id, true);
+    updateDraftReply(id, editText, true);
     setEditingReviewId(null);
   };
+
+  const hasExpiredToken = Boolean(googleStatus?.connections?.some((c) => c.is_token_expired));
+  const isGoogleReady = Boolean(googleStatus?.connected && !hasExpiredToken);
+  const locationCount = googleStatus?.locations?.length || 0;
 
   return (
     <div className="space-y-6">
@@ -86,6 +98,61 @@ export default function DashboardOverview() {
         </div>
       </div>
 
+      {/* Google Business Profile Live Status Banner */}
+      <div
+        className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+          isGoogleReady
+            ? "border-emerald-800/60 bg-emerald-950/20"
+            : "border-amber-700/60 bg-amber-950/20"
+        }`}
+      >
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-white">
+            <span
+              className={`w-2.5 h-2.5 rounded-full ${
+                isGoogleReady ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+              }`}
+            />
+            {isGoogleReady
+              ? `Google Business Profile Connected (${locationCount} location${locationCount === 1 ? "" : "s"})`
+              : hasExpiredToken
+              ? "Google OAuth Token Expired — Reconnect Required"
+              : "Google Business Profile Not Connected Yet"}
+          </div>
+          <p className="text-[11px] text-slate-300">
+            {automationStatus?.last_google_error
+              ? `Last Google API notice: ${automationStatus.last_google_error}`
+              : automationStatus?.running
+              ? `Background auto-reply loop active (${automationStatus.cycle_count} cycles, polls every ${automationStatus.poll_interval_seconds}s).`
+              : "Connect your Google Business Profile account in Settings to sync reviews and publish replies online."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            onClick={() => connectGoogle()}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+          >
+            {googleStatus?.connected ? "Reconnect Google" : "Connect Google"}
+          </button>
+          <button
+            onClick={() => syncLocationReviews()}
+            disabled={syncingLocation || !googleStatus?.connected}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 disabled:opacity-50 flex items-center gap-1"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingLocation ? "animate-spin" : ""}`} />
+            Sync Now
+          </button>
+          <button
+            onClick={() => runAutomationNow()}
+            disabled={syncingLocation}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 disabled:opacity-50"
+          >
+            Run Cycle
+          </button>
+        </div>
+      </div>
+
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Reviews */}
@@ -97,13 +164,13 @@ export default function DashboardOverview() {
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white">1,248</span>
+            <span className="text-2xl font-bold text-white">{analyticsData.total_reviews}</span>
             <span className="text-xs font-semibold text-emerald-400 flex items-center">
-              <TrendingUp className="w-3 h-3 mr-0.5" /> +14%
+              <TrendingUp className="w-3 h-3 mr-0.5" /> {analyticsData.published_reviews_count} published
             </span>
           </div>
           <div className="mt-2 text-[11px] text-slate-400">
-            Across 2 verified Google locations
+            Across {locationCount} linked Google location{locationCount === 1 ? "" : "s"}
           </div>
         </div>
 
@@ -116,13 +183,15 @@ export default function DashboardOverview() {
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-400">94.2%</span>
+            <span className="text-2xl font-bold text-emerald-400">
+              {analyticsData.reply_rate_percentage.toFixed(1)}%
+            </span>
             <span className="text-[10px] uppercase font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
-              High Trust
+              {activeTenant.settings.publishing_policy}
             </span>
           </div>
           <div className="mt-2 text-[11px] text-slate-400">
-            Target SLA: &gt;90% brand safe
+            {analyticsData.scheduled_reviews_count} queued · {reviews.length} active records
           </div>
         </div>
 
@@ -135,11 +204,13 @@ export default function DashboardOverview() {
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-white">2.4 hrs</span>
+            <span className="text-2xl font-bold text-white">
+              {analyticsData.avg_reply_time_hours.toFixed(1)} hrs
+            </span>
             <span className="text-xs font-medium text-slate-400">humanized jitter</span>
           </div>
           <div className="mt-2 text-[11px] text-slate-400">
-            Window: 1h - 6h (active: 08:00 - 20:00)
+            Window: {activeTenant.settings.delay_window_hours_min}h - {activeTenant.settings.delay_window_hours_max}h (active: {activeTenant.settings.active_hours_start} - {activeTenant.settings.active_hours_end})
           </div>
         </div>
 

@@ -4,5 +4,11 @@
       "name": "idm-replybot",
       "source": "apps/web"
     }
+  ],
+  "appsail": [
+    {
+      "name": "idm-replybot-api",
+      "source": "infra/appsail"
+    }
   ]
 }

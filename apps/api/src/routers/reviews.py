@@ -16,6 +16,8 @@ from src.models.review import Review
 from src.models.types import ReplyStatus, ReviewStatus
 from src.services.pipeline_orchestrator import get_pipeline_orchestrator
 from src.services.review_status_machine import ReviewStatusMachine
+from replypilot_ai.case_matrix import CASE_MATRIX, resolve_case
+from replypilot_ai.schemas import ClassificationResult
 
 logger = logging.getLogger(__name__)
 
@@ -45,24 +47,43 @@ def _format_review_detail(review: Review) -> Dict[str, Any]:
     cls_data = None
     if review.classification:
         c = review.classification
+        sent_val = c.sentiment.value if hasattr(c.sentiment, "value") else str(c.sentiment)
+        urg_val = c.urgency.value if hasattr(c.urgency, "value") else str(c.urgency)
+        mapped_sent = "negative" if "neg" in sent_val else ("neutral" if "neu" in sent_val or "mix" in sent_val else "positive")
+        ai_cls = ClassificationResult(
+            rating_band="1-2" if review.star_rating <= 2 else ("3" if review.star_rating == 3 else ("4" if review.star_rating == 4 else "5")),
+            has_text=bool(review.comment and review.comment.strip()),
+            sentiment="very_negative" if urg_val == "critical" and mapped_sent == "negative" else ("negative" if mapped_sent == "negative" else ("mixed" if mapped_sent == "neutral" else "positive")),
+            topics=[t for t in (c.topics or []) if t in {"speed", "quality", "pricing", "support", "staff", "delivery", "communication", "results", "other"}],
+            language=c.language if c.language in {"en", "hi", "te", "hinglish", "tenglish", "other"} else "other",
+            risk_flag=c.risk_flag if c.risk_flag in {"none", "abusive", "legal_threat", "spam", "suspected_fake", "competitor", "off_topic", "needs_human"} else "none",
+            reply_mode="hold" if c.requires_human_review else "warm_detail",
+        )
+        resolved_code = resolve_case(ai_cls, review.comment or "", review.star_rating)
+        case_def = CASE_MATRIX.get(resolved_code)
         cls_data = {
             "id": str(c.id),
-            "sentiment": c.sentiment.value if hasattr(c.sentiment, "value") else str(c.sentiment),
-            "urgency": c.urgency.value if hasattr(c.urgency, "value") else str(c.urgency),
+            "case_code": resolved_code.value,
+            "case_name": case_def.name if case_def else resolved_code.value,
+            "sentiment": sent_val,
+            "urgency": urg_val,
             "topics": c.topics or [],
             "language": c.language,
             "risk_flag": c.risk_flag,
             "confidence_score": c.confidence_score,
             "requires_human_review": c.requires_human_review,
+            "target_reply_mode": case_def.target_reply_mode if case_def else "warm_detail",
         }
 
     replies_data = [_format_reply(r) for r in (review.replies or [])]
     latest_reply = replies_data[0] if replies_data else None
+    loc_name = review.location.name if getattr(review, "location", None) else "Primary Location"
 
     return {
         "id": str(review.id),
         "tenant_id": str(review.tenant_id),
         "location_id": str(review.location_id),
+        "location_name": loc_name,
         "google_review_id": review.google_review_id,
         "reviewer_name": review.reviewer_name,
         "reviewer_display_name": review.reviewer_display_name,
