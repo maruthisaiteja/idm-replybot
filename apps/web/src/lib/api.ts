@@ -507,13 +507,18 @@ export interface AutomationStatus {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${getApiBaseUrl()}/api/v1${path}`;
+  const url =
+    typeof window !== "undefined"
+      ? `/api/backend${path}`
+      : `${getApiBaseUrl()}/api/v1${path}`;
+  const hasBody = init?.body !== undefined && init?.body !== null;
+  const headers: Record<string, string> = {
+    ...(hasBody ? { "Content-Type": "application/json" } : {}),
+    ...((init?.headers as Record<string, string>) || {}),
+  };
   const res = await fetch(url, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
+    headers,
     cache: "no-store",
   });
   const text = await res.text();
